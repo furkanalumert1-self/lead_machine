@@ -1,5 +1,5 @@
 import type { Doc } from "./util";
-import { snippet, firstMatch, parseAmount } from "./util";
+import { snippet, snipLower, firstMatch, parseAmount, word } from "./util";
 import type { Signal } from "./types";
 import { detectTechnologies } from "./technology";
 import { isRepeatPurchaseCategory } from "./category";
@@ -25,7 +25,7 @@ export function extractEcommerceSignals(doc: Doc, thin: boolean, category: strin
     : neg("ecommerce_platform"));
 
   // 2. Online store
-  const storeHit = firstMatch(doc.textLower, [/sepete ekle/, /add to (cart|bag|basket)/, /sepetim/, /\bsepet\b/, /satın al/, /buy now/, /alışverişe başla/])
+  const storeHit = firstMatch(doc.textLower, [/sepete ekle/, /add to (cart|bag|basket)/, /sepetim/, word("sepet"), /satın al/, /buy now/, /alışverişe başla/])
     ?? firstMatch(doc.htmlLower, [/href="[^"]*\/(checkout|cart|sepet|sepetim|basket)\b/, /class="[^"]*add-to-cart/]);
   const priceHit = firstMatch(doc.text, [/\d[\d.,]*\s?(TL|₺)(?![\p{L}])/u, /₺\s?\d[\d.,]*/, /(\$|€|£)\s?\d[\d.,]*/]);
   if (storeHit || (platform && priceHit)) {
@@ -42,10 +42,10 @@ export function extractEcommerceSignals(doc: Doc, thin: boolean, category: strin
   const klaviyo = tech.find((t) => ["Klaviyo", "Mailchimp", "Omnisend"].includes(t.name));
   if ((emailInputs.length && nlKeyword) || (nlKeyword && klaviyo)) {
     out.push(sig({ signal_type: "email_capture", detected_value: klaviyo ? `newsletter (${klaviyo.name})` : "newsletter", status: "detected",
-      evidence_snippet: snippet(doc.text, new RegExp(nlKeyword!.re.source, "i")), detection_method: "html_parser", confidence: emailInputs.length ? 0.9 : 0.7 }, url));
+      evidence_snippet: snipLower(doc, nlKeyword!.re), detection_method: "html_parser", confidence: emailInputs.length ? 0.9 : 0.7 }, url));
   } else if (nlKeyword) {
     out.push(sig({ signal_type: "email_capture", detected_value: "keyword only", status: "requires_review",
-      evidence_snippet: snippet(doc.text, new RegExp(nlKeyword.re.source, "i")), detection_method: "keyword", confidence: 0.5 }, url));
+      evidence_snippet: snipLower(doc, nlKeyword.re), detection_method: "keyword", confidence: 0.5 }, url));
   } else if (klaviyo) {
     // popup forms are often injected by JS; script presence alone is not proof
     out.push(sig({ signal_type: "email_capture", detected_value: `${klaviyo.name} script (popup possible)`, status: "requires_review",
@@ -92,15 +92,15 @@ export function extractEcommerceSignals(doc: Doc, thin: boolean, category: strin
 
   // 11. Loyalty
   const loyalty = firstMatch(doc.textLower, [/sadakat (program|kart)/, /puan (kazan|biriktir)/, /para ?puan/, /loyalty (program|points)/, /reward points/, /vip (üyelik|club|kulüp)/, /hediye puan/]);
-  out.push(loyalty ? sig({ signal_type: "loyalty", detected_value: loyalty.m[0], status: "detected", evidence_snippet: snippet(doc.text, new RegExp(loyalty.re.source, "i")), detection_method: "keyword", confidence: 0.75 }, url) : neg("loyalty"));
+  out.push(loyalty ? sig({ signal_type: "loyalty", detected_value: loyalty.m[0], status: "detected", evidence_snippet: snipLower(doc, loyalty.re), detection_method: "keyword", confidence: 0.75 }, url) : neg("loyalty"));
 
   // 12. Subscription
   const sub = firstMatch(doc.textLower, [/abonelik (sistemi|ile|seçeneği|paketi)/, /düzenli (teslimat|sipariş|gönderim)/, /subscribe (&|and) save/, /subscription (box|plan)/, /her ay (kapınıza|adresinize)/, /abone ol(un)? ?ve kazan/]);
-  out.push(sub ? sig({ signal_type: "subscription", detected_value: sub.m[0], status: "detected", evidence_snippet: snippet(doc.text, new RegExp(sub.re.source, "i")), detection_method: "keyword", confidence: 0.75 }, url) : neg("subscription"));
+  out.push(sub ? sig({ signal_type: "subscription", detected_value: sub.m[0], status: "detected", evidence_snippet: snipLower(doc, sub.re), detection_method: "keyword", confidence: 0.75 }, url) : neg("subscription"));
 
   // 13. B2B signals
-  const b2b = firstMatch(doc.textLower, [/\büretici(si)?\b/, /\bfabrika(mız|sı)?\b/, /\btoptan\b/, /\bihracat\b/, /\bsanayi\b/, /\bmanufacturer\b/, /\bwholesale\b/, /\bexport\b/, /\bbayilik\b/]);
-  out.push(b2b ? sig({ signal_type: "b2b_signals", detected_value: b2b.m[0], status: "detected", evidence_snippet: snippet(doc.text, new RegExp(b2b.re.source, "i")), detection_method: "keyword", confidence: 0.6 }, url) : neg("b2b_signals"));
+  const b2b = firstMatch(doc.textLower, [word("üretici(si)?"), word("fabrika(mız|sı)?"), word("toptan"), word("ihracat"), word("sanayi"), /\bmanufacturer\b/, /\bwholesale\b/, /\bexport\b/, word("bayilik")]);
+  out.push(b2b ? sig({ signal_type: "b2b_signals", detected_value: b2b.m[0], status: "detected", evidence_snippet: snipLower(doc, b2b.re), detection_method: "keyword", confidence: 0.6 }, url) : neg("b2b_signals"));
 
   return out;
 }

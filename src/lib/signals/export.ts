@@ -1,5 +1,5 @@
 import type { Doc } from "./util";
-import { snippet, firstMatch } from "./util";
+import { snippet, firstMatch, matchText, word } from "./util";
 import type { Signal } from "./types";
 
 const COUNTRIES = [
@@ -32,11 +32,11 @@ export function extractExportSignals(doc: Doc, thin: boolean): Signal[] {
   const out: Signal[] = [];
   const neg = (type: string, conf = 0.5) => s({ signal_type: type, status: thin ? "unknown" : "not_observed", detection_method: "keyword", confidence: thin ? 0 : conf }, url);
   const kw = (type: string, patterns: RegExp[], conf: number, method: Signal["detection_method"] = "keyword") => {
-    const hit = firstMatch(t, patterns);
-    out.push(hit ? s({ signal_type: type, detected_value: hit.m[0].slice(0, 120), status: "detected", evidence_snippet: snippet(t, hit.re), detection_method: method, confidence: conf }, url) : neg(type));
+    const hit = matchText(doc, patterns);
+    out.push(hit ? s({ signal_type: type, detected_value: hit.value.slice(0, 120), status: "detected", evidence_snippet: hit.snippet, detection_method: method, confidence: conf }, url) : neg(type));
   };
 
-  kw("manufacturer", [/\b(üretici(si|yiz)?|üretim tesis(i|imiz)|fabrika(mız|mızda)?|imalat(çı)?)\b/i, /\b(manufacturer|manufacturing facility|our factory|production facility|we manufacture|produced in our)\b/i], 0.75);
+  kw("manufacturer", [word("üretici(si|siyiz|yiz)?|üretim tesis\\p{L}*|fabrika\\p{L}*|imalat(çı|çısı)?|üretiyoruz"), /\b(manufacturer|manufacturing facility|our factory|production facility|we manufacture|produced in our)\b/i], 0.75);
   kw("export_activity", [/\d+\s?(\+\s?)?(farklı )?ülkeye ihracat/i, /ihracat (yapıyoruz|yapmaktayız|gerçekleştir)/i, /(export(ing)?|exports?) to (over |more than )?\d+\s?(countries|ülke)/i, /\bexport(s|ing)? (to|in) (europe|middle east|africa|asia|america)/i, /\d+\s?(countries|ülke)(de|ye)? (satış|ihracat|export)/i, /dünyanın \d+ ülkesine/i], 0.85, "regex");
 
   // multilingual: hreflang, lang switcher links
@@ -60,13 +60,13 @@ export function extractExportSignals(doc: Doc, thin: boolean): Signal[] {
     : neg("export_countries", 0.4));
 
   kw("distributor_network", [/(yetkili )?bayi(lerimiz|ağı|ağımız|lerimizi)/i, /distribütör(lerimiz|lük ağı)?/i, /\b(our )?(distributors|dealers|dealer network|distribution network|representatives)\b/i, /bayi bul|find a (dealer|distributor)/i], 0.75);
-  const appHit = firstMatch(t, [/(bayi|distribütör)(lük)? (başvuru|ol)/i, /become (a|our) (distributor|dealer|partner|reseller)/i, /(distributor|dealer) (application|inquiry|enquiry)/i, /(we are|we're) (looking for|seeking) (new )?(distributors|dealers|partners)/i]);
+  const appHit = firstMatch(tl, [/(bayi|distribütör)(lük)? (başvuru|ol)/i, /become (a|our) (distributor|dealer|partner|reseller)/i, /(distributor|dealer) (application|inquiry|enquiry)/i, /(we are|we're) (looking for|seeking) (new )?(distributors|dealers|partners)/i]);
   const appLink = $("a[href]").filter((_, e) => /(bayi|distrib|dealer|partner|reseller)[^/]*(basvuru|application|become|ol)/i.test(($(e).attr("href") ?? "") + " " + $(e).text())).first().attr("href");
   out.push(appHit || appLink
-    ? s({ signal_type: "distributor_recruitment", detected_value: appHit?.m[0] ?? appLink ?? null, status: "detected", evidence_snippet: appHit ? snippet(t, appHit.re) : `link: ${appLink}`, detection_method: appHit ? "keyword" : "html_parser", confidence: 0.75 }, url)
+    ? s({ signal_type: "distributor_recruitment", detected_value: appHit?.m[0] ?? appLink ?? null, status: "detected", evidence_snippet: appHit ? snippet(tl, appHit.re) : `link: ${appLink}`, detection_method: appHit ? "keyword" : "html_parser", confidence: 0.75 }, url)
     : neg("distributor_recruitment", 0.4));
 
-  kw("international_fairs", [/\b(fuar(ı|ımız|lar|ında|ına)?|fuarlar)\b[^.]{0,60}(katıl|stand|hol|salon)/i, /\b(exhibition|trade fair|trade show|expo)\b[^.]{0,60}(booth|stand|hall|visit us|join us)/i, /\b(hannover messe|automechanika|interpack|anuga|sial|gulfood|big 5|win eurasia|mosbuild|batimat|bauma|cosmoprof|beautyworld)\b/i], 0.75);
+  kw("international_fairs", [/(?<![\p{L}])fuar\p{L}*[^.]{0,60}(katıl|stand|hol|salon)/iu, /\b(exhibition|trade fair|trade show|expo)\b[^.]{0,60}(booth|stand|hall|visit us|join us)/i, /\b(hannover messe|automechanika|interpack|anuga|sial|gulfood|big 5|win eurasia|mosbuild|batimat|bauma|cosmoprof|beautyworld)\b/i], 0.75);
 
   const certs = CERTS.map((re) => t.match(re)?.[0]).filter(Boolean) as string[];
   out.push(certs.length
@@ -75,9 +75,9 @@ export function extractExportSignals(doc: Doc, thin: boolean): Signal[] {
 
   kw("sample_request", [/numune (talep|iste|gönder)/i, /(request|ask for) (a )?(free )?sample/i, /sample request/i], 0.8);
   const formQuote = $("form").filter((_, f) => /teklif|quote|rfq|inquiry|enquiry/i.test($(f).text() + ($(f).attr("action") ?? ""))).length > 0;
-  const qHit = firstMatch(t, [/teklif (iste|al|formu|talep)/i, /(request|get) (a )?quote/i, /\bRFQ\b/, /price inquiry|request for quotation/i]);
+  const qHit = firstMatch(tl, [/teklif (iste|al|formu|talep)/i, /(request|get) (a )?quote/i, /\bRFQ\b/, /price inquiry|request for quotation/i]);
   out.push(qHit || formQuote
-    ? s({ signal_type: "quote_form", detected_value: qHit?.m[0] ?? "form", status: "detected", evidence_snippet: qHit ? snippet(t, qHit.re) : "quote/inquiry <form> present", detection_method: formQuote ? "html_parser" : "keyword", confidence: formQuote ? 0.85 : 0.7 }, url)
+    ? s({ signal_type: "quote_form", detected_value: qHit?.m[0] ?? "form", status: "detected", evidence_snippet: qHit ? snippet(tl, qHit.re) : "quote/inquiry <form> present", detection_method: formQuote ? "html_parser" : "keyword", confidence: formQuote ? 0.85 : 0.7 }, url)
     : neg("quote_form"));
   kw("export_department", [/(ihracat|dış ticaret) (departmanı|müdürü|sorumlusu|birimi|ekibi)/i, /export (department|manager|sales team|sales manager)/i, /international sales/i, /foreign trade (department|manager)/i], 0.8);
 
@@ -87,8 +87,7 @@ export function extractExportSignals(doc: Doc, thin: boolean): Signal[] {
   out.push(uniqProducts.length
     ? s({ signal_type: "products", detected_value: uniqProducts.join(" | "), status: "requires_review", evidence_snippet: uniqProducts.slice(0, 6).join(", "), detection_method: "html_parser", confidence: 0.5 }, url)
     : neg("products", 0.3));
-  const sectors = firstMatch(t, [/(sektörler|hizmet verdiğimiz sektörler|industries (we )?serve|sectors)[^.]{0,200}/i]);
-  out.push(sectors ? s({ signal_type: "sectors_served", detected_value: sectors.m[0].slice(0, 200), status: "requires_review", evidence_snippet: snippet(t, sectors.re), detection_method: "keyword", confidence: 0.5 }, url) : neg("sectors_served", 0.3));
-  void tl;
+  const sectors = firstMatch(tl, [/(sektörler|hizmet verdiğimiz sektörler|industries (we )?serve|sectors)[^.]{0,200}/i]);
+  out.push(sectors ? s({ signal_type: "sectors_served", detected_value: sectors.m[0].slice(0, 200), status: "requires_review", evidence_snippet: snippet(tl, sectors.re), detection_method: "keyword", confidence: 0.5 }, url) : neg("sectors_served", 0.3));
   return out;
 }

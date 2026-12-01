@@ -52,7 +52,8 @@ export function detectCategory(doc: Doc) {
         const c = Math.min(count(fields[f as keyof typeof fields], word.toLocaleLowerCase("tr")), 5);
         if (c) {
           s += c * w;
-          (evidence[cat] ??= []).length < 6 && evidence[cat].push(`${f}:"${word}"×${c}`);
+          const ev = (evidence[cat] ??= []);
+          if (ev.length < 6) ev.push(`${f}:"${word}"×${c}`);
         }
       }
     }

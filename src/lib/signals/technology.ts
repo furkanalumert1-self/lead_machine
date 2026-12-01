@@ -22,7 +22,7 @@ export const FINGERPRINTS: Fingerprint[] = [
   { name: "Wix", kind: "cms", patterns: [/static\.wixstatic\.com|wix\.com\/website/i] },
   { name: "WordPress", kind: "cms", patterns: [/\/wp-content\//i, /\/wp-includes\//i] },
   { name: "Meta Pixel", kind: "ads", patterns: [/connect\.facebook\.net\/[^"']*\/fbevents\.js/i, /fbq\(\s*['"]init['"]/i] },
-  { name: "Google Ads", kind: "ads", patterns: [/googleadservices\.com/i, /['"]AW-\d{6,}['"]/, /gtag\([^)]*['"]AW-\d+/i] },
+  { name: "Google Ads", kind: "ads", patterns: [/googleadservices\.com/i, /['"]AW-\d{6,}['"]/, /gtag\([^)]*['"]AW-\d+/i, /gtag\/js\?id=AW-\d+/i] },
   { name: "TikTok Pixel", kind: "ads", patterns: [/analytics\.tiktok\.com/i, /ttq\.load\(/i] },
   { name: "Google Analytics 4", kind: "analytics", patterns: [/['"]G-[A-Z0-9]{6,}['"]/, /gtag\/js\?id=G-/i] },
   { name: "Google Tag Manager", kind: "analytics", patterns: [/googletagmanager\.com\/gtm\.js/i, /GTM-[A-Z0-9]{5,}/] },
@@ -42,7 +42,7 @@ export function detectTechnologies(doc: Doc) {
   for (const fp of FINGERPRINTS) {
     for (const p of fp.patterns) {
       if (p.test(doc.html)) {
-        found.push({ name: fp.name, kind: fp.kind, evidence: snippet(doc.html, new RegExp(p.source, p.flags.replace("g", "")), 60) });
+        found.push({ name: fp.name, kind: fp.kind, evidence: snippet(doc.html, new RegExp(p.source, p.flags.replace("g", "")), 60, false) });
         break;
       }
     }

@@ -114,6 +114,7 @@ export const researchWebsites: JobHandler = async (ctx) => {
   const secondPass: Record<string, string[]> = {};
   const browserRetry: string[] = [];
   let researched = 0;
+  let qualified = 0;
   for (const [companyId, pages] of byCompany) {
     const { data: company } = await ctx.sb.from("companies").select("domain, legal_name").eq("id", companyId).single();
     // include previously stored homepage when analysing follow-up pages
@@ -145,7 +146,8 @@ export const researchWebsites: JobHandler = async (ctx) => {
       else if (analysis.followUpUrls.length) secondPass[companyId] = analysis.followUpUrls;
     }
     await personalizeCompany(ctx.sb, ctx.ws, companyId, product);
-    await evaluateCompanyLeads(ctx.sb, ctx.ws, companyId, product.id, { minScore: p.minScore });
+    const evals = await evaluateCompanyLeads(ctx.sb, ctx.ws, companyId, product.id, { minScore: p.minScore });
+    qualified += evals.filter((e) => e.bucket === "ready_for_approval").length;
   }
 
   if (Object.keys(secondPass).length) {
@@ -155,8 +157,15 @@ export const researchWebsites: JobHandler = async (ctx) => {
     await enqueue(ctx.sb, ctx.ws, "research.websites", { ...base(p), companyIds: browserRetry, phase: "home", crawler: "browser", force: true }, { researchJobId: p.researchJobId, priority: 120, maxAttempts: 2 });
   }
   if (p.researchJobId) {
-    const { data: rj } = await ctx.sb.from("research_jobs").select("companies_researched").eq("id", p.researchJobId).single();
-    await ctx.sb.from("research_jobs").update({ companies_researched: (rj?.companies_researched ?? 0) + researched }).eq("id", p.researchJobId);
+    const { data: rj } = await ctx.sb.from("research_jobs").select("companies_researched, qualified_leads, kind").eq("id", p.researchJobId).single();
+    await ctx.sb.from("research_jobs").update({
+      companies_researched: rj?.kind === "discovery" ? rj.companies_researched : (rj?.companies_researched ?? 0) + researched,
+      qualified_leads: (rj?.qualified_leads ?? 0) + qualified,
+    }).eq("id", p.researchJobId);
+    if (rj?.kind === "website_research") {
+      const { count } = await ctx.sb.from("jobs").select("id", { count: "exact", head: true }).eq("research_job_id", p.researchJobId).in("status", ["queued", "running"]);
+      if ((count ?? 0) <= 1 && !Object.keys(secondPass).length && !browserRetry.length) await ctx.sb.from("research_jobs").update({ status: "completed", finished_at: new Date().toISOString() }).eq("id", p.researchJobId);
+    }
   }
   return { done: true, result: { researched, secondPass: Object.keys(secondPass).length, browserRetry: browserRetry.length, runStatus: run.status } };
 };

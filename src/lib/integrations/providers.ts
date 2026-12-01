@@ -102,7 +102,6 @@ export class ApolloProvider implements DiscoveryProvider {
 
 // ------------------------------------------------------------------ Prospeo
 const PROSPEO = "https://api.prospeo.io";
-const PROSPEO_HEADCOUNT = ["1-10", "11-20", "21-50", "51-100", "101-200", "201-500", "501-1000", "1001-2000", "2001-5000", "5001-10000", "10000+"];
 export class ProspeoProvider implements DiscoveryProvider {
   name = "prospeo" as const;
   constructor(private key: string) {}

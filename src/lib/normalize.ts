@@ -70,7 +70,7 @@ export function splitName(full: string | null | undefined): { first: string | nu
 export function stripLegalSuffix(name: string | null | undefined): string | null {
   if (!name) return null;
   const s = name
-    .replace(/\b(sanayi|san\.?|ve|tic\.?|ticaret|ltd\.?|şti\.?|sti\.?|limited|şirketi|a\.?ş\.?|anonim|inc\.?|llc|gmbh|co\.?|corp\.?|ltd|pazarlama|ithalat|ihracat|dış|iç)\b\.?/giu, " ")
+    .replace(/(?<![\p{L}])(sanayi|san|ve|tic|ticaret|ltd|şti|sti|limited|şirketi|a\.?ş|anonim|inc|llc|gmbh|co|corp|pazarlama|ithalat|ihracat|dış|iç)(?![\p{L}])\.?/giu, " ")
     .replace(/[.,]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
