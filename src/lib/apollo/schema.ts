@@ -11,12 +11,13 @@ export const EMPLOYEE_RANGES = [
   { label: "1–10", value: "1,10" }, { label: "11–20", value: "11,20" }, { label: "21–50", value: "21,50" },
   { label: "51–100", value: "51,100" }, { label: "101–200", value: "101,200" }, { label: "201–500", value: "201,500" },
   { label: "501–1000", value: "501,1000" }, { label: "1001–2000", value: "1001,2000" }, { label: "2001–5000", value: "2001,5000" },
-  { label: "5001–10000", value: "5001,10000" }, { label: "10001+", value: "10001" },
+  { label: "5001–10000", value: "5001,10000" }, { label: "10001+", value: "10001,1000000" },
 ] as const;
 export const EMPLOYEE_RANGE_VALUES = EMPLOYEE_RANGES.map((r) => r.value) as unknown as [string, ...string[]];
 
 export const KEYWORD_FIELDS = ["tags", "name", "seo_description", "social_media_description"] as const;
-export const EMAIL_STATUSES = ["verified", "likely_to_engage"] as const;
+/** Doc values. Defaults use only verified (+ likely_to_engage in Türkiye); unverified/unavailable only if chosen manually. */
+export const EMAIL_STATUSES = ["verified", "likely_to_engage", "unverified", "unavailable"] as const;
 
 /**
  * Technology UIDs that are known Apollo UIDs (from the reference doc examples).
@@ -28,7 +29,8 @@ export const VERIFIED_TECH_UIDS = ["shopify", "wordpress_org", "hubspot", "strip
 export const POST_IMPORT_TECHNOLOGIES = ["ikas", "Ticimax", "IdeaSoft", "T-Soft", "WooCommerce", "Magento", "BigCommerce", "Salesforce Commerce Cloud", "Shopify"] as const;
 
 const str = z.string().trim().min(1).max(200);
-const list = z.array(str).max(200).default([]);
+// empty / whitespace-only entries are dropped, never sent to Apollo
+const list = z.preprocess((v) => (Array.isArray(v) ? v.filter((x) => typeof x !== "string" || x.trim() !== "") : v), z.array(str).max(200).default([]));
 
 export const ApolloFiltersSchema = z.object({
   searchType: z.enum(["people", "companies"]).default("people"),
@@ -37,7 +39,8 @@ export const ApolloFiltersSchema = z.object({
   personTitles: list,
   personNotTitles: list,
   personSeniorities: z.array(z.enum(SENIORITIES)).default([]),
-  organizationNumEmployeesRanges: z.array(z.enum(EMPLOYEE_RANGE_VALUES)).default([]),
+  // legacy "10001" (open bucket) is accepted and mapped to the documented "10001,1000000"
+  organizationNumEmployeesRanges: z.preprocess((v) => (Array.isArray(v) ? v.map((x) => (x === "10001" ? "10001,1000000" : x)) : v), z.array(z.enum(EMPLOYEE_RANGE_VALUES)).default([])),
   qOrganizationKeywordTags: list,
   includedOrganizationKeywordFields: z.array(z.enum(KEYWORD_FIELDS)).default([]),
   currentlyUsingAnyOfTechnologyUids: z.array(z.string().trim().regex(/^[a-z0-9_.\-]+$/i, "technology UID: letters, digits, _ . - only").max(100)).default([]),

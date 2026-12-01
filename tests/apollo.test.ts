@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
-import { buildApolloUrl, parseApolloUrl, canonicalize, assertValidApolloUrl, encodeValue, diffFilters } from "@/lib/apollo/url";
+import { buildApolloUrl, parseApolloUrl, canonicalize, assertValidApolloUrl, encodeValue, diffFilters, audienceFingerprint } from "@/lib/apollo/url";
 import { applyTurkeyDefaults, applyGlobalDefaults, presetFilters, adjustSearch, apolloSuitability, withTurkishTitles, isTurkey } from "@/lib/apollo/presets";
 import { ruleBasedSuggestion, campaignBasedFilters, referenceCompanyFilters, detectCountry } from "@/lib/apollo/suggest";
 import { ApolloFiltersSchema } from "@/lib/apollo/schema";
@@ -21,15 +22,15 @@ describe("encoding rules", () => {
 describe("Türkiye — six rules", () => {
   const { filters } = applyTurkeyDefaults({ personTitles: ["Export Manager", "General Manager"], qOrganizationKeywordTags: ["machinery", "Makine", "İmalat"] });
   const url = buildApolloUrl(filters);
-  it("regression URL", () => {
+  it("regression URL (doc parameter order, insertion order kept)", () => {
     expect(url).toBe(
       P +
+      "&personTitles[]=Export%20Manager&personTitles[]=General%20Manager&personTitles[]=%C4%B0hracat%20M%C3%BCd%C3%BCr%C3%BC&personTitles[]=Genel%20M%C3%BCd%C3%BCr" +
       "&personLocations[]=Turkey" +
-      "&personTitles[]=Export%20Manager&personTitles[]=Genel%20M%C3%BCd%C3%BCr&personTitles[]=General%20Manager&personTitles[]=%C4%B0hracat%20M%C3%BCd%C3%BCr%C3%BC" +
       "&organizationNumEmployeesRanges[]=11%2C20&organizationNumEmployeesRanges[]=21%2C50&organizationNumEmployeesRanges[]=51%2C100" +
-      "&qOrganizationKeywordTags[]=%C4%B0malat&qOrganizationKeywordTags[]=machinery&qOrganizationKeywordTags[]=Makine" +
-      "&includedOrganizationKeywordFields[]=name&includedOrganizationKeywordFields[]=tags" +
-      "&contactEmailStatusV2[]=likely_to_engage&contactEmailStatusV2[]=verified",
+      "&qOrganizationKeywordTags[]=machinery&qOrganizationKeywordTags[]=Makine&qOrganizationKeywordTags[]=%C4%B0malat" +
+      "&includedOrganizationKeywordFields[]=tags&includedOrganizationKeywordFields[]=name" +
+      "&contactEmailStatusV2[]=verified&contactEmailStatusV2[]=likely_to_engage",
     );
     assertValidApolloUrl(url);
   });
@@ -45,7 +46,7 @@ describe("Türkiye — six rules", () => {
   it("expansion suggests the 'Türkiye' spelling as a separate version", () => {
     const r = adjustSearch(filters, 20);
     const alt = r.suggestions.find((s) => s.id === "tr_spelling")!;
-    expect(buildApolloUrl(alt.filters)).toContain("personLocations[]=T%C3%BCrkiye");
+    expect(buildApolloUrl(alt.filters)).toContain("personLocations[]=Turkey&personLocations[]=T%C3%BCrkiye");
   });
 });
 
@@ -61,7 +62,7 @@ describe("global markets", () => {
       const { filters } = applyGlobalDefaults({ personLocations: [country], personTitles: ["Founder", "Marketing Manager"], qOrganizationKeywordTags: kw, organizationNumEmployeesRanges: ["11,20", "21,50"] });
       const url = buildApolloUrl(filters);
       expect(url).toBe(
-        P + `&personLocations[]=${enc}&personTitles[]=Founder&personTitles[]=Marketing%20Manager` +
+        P + `&personTitles[]=Founder&personTitles[]=Marketing%20Manager&personLocations[]=${enc}` +
         "&organizationNumEmployeesRanges[]=11%2C20&organizationNumEmployeesRanges[]=21%2C50" +
         kw.map((k) => `&qOrganizationKeywordTags[]=${encodeValue(k)}`).join("") +
         "&includedOrganizationKeywordFields[]=tags&contactEmailStatusV2[]=verified&contactEmailExcludeCatchAll=true",
@@ -73,11 +74,16 @@ describe("global markets", () => {
 });
 
 describe("generator invariants", () => {
-  it("is deterministic regardless of input order, dedupes, drops empties", () => {
-    const a = buildApolloUrl({ personLocations: ["Germany"], personTitles: ["CEO", "Founder", "founder", " "].filter((x) => x.trim()), personSeniorities: ["owner", "c_suite", "owner"] });
-    const b = buildApolloUrl({ personTitles: ["Founder", "CEO"], personSeniorities: ["c_suite", "owner"], personLocations: ["Germany", "Germany"] });
+  it("is deterministic, dedupes (case-insensitive), drops empties; same audience → same fingerprint in any order", () => {
+    const a = buildApolloUrl({ personLocations: ["Germany"], personTitles: ["CEO", "Founder", "founder", " "], personSeniorities: ["owner", "c_suite", "owner"] });
+    const b = buildApolloUrl({ personTitles: ["CEO", "Founder"], personSeniorities: ["owner", "c_suite"], personLocations: ["Germany", "Germany"] });
     expect(a).toBe(b);
     expect(a.match(/personTitles/g)).toHaveLength(2);
+    expect(audienceFingerprint(canonicalize({ personTitles: ["CEO", "Founder"] }), null)).toBe(audienceFingerprint(canonicalize({ personTitles: ["Founder", "CEO"] }), null));
+  });
+  it("Turkish city names use English spelling; open employee bucket is 10001,1000000", () => {
+    expect(buildApolloUrl({ personLocations: ["İstanbul, Turkey", "İzmir, Türkiye"] })).toContain("personLocations[]=Istanbul%2C%20Turkey&personLocations[]=Izmir%2C%20Turkey");
+    expect(buildApolloUrl({ organizationNumEmployeesRanges: ["10001"] })).toContain("organizationNumEmployeesRanges[]=10001%2C1000000");
   });
   it("company search never carries people-only filters and has no people sort", () => {
     const url = buildApolloUrl({ searchType: "companies", organizationLocations: ["Turkey"], personTitles: ["CEO"], contactEmailStatusV2: ["verified"], contactEmailExcludeCatchAll: true, qOrganizationKeywordTags: ["Tekstil"] });
@@ -87,6 +93,7 @@ describe("generator invariants", () => {
   it("revenue and technologies", () => {
     const url = buildApolloUrl({ personLocations: ["Netherlands"], currentlyUsingAnyOfTechnologyUids: ["shopify"], revenueMin: 1000000, revenueMax: 50000000 });
     expect(url).toContain("&currentlyUsingAnyOfTechnologyUids[]=shopify&revenueRange[min]=1000000&revenueRange[max]=50000000");
+    expect(url.indexOf("revenueRange")).toBeLessThan(url.length);
   });
   it("rejects invalid values", () => {
     expect(ApolloFiltersSchema.safeParse({ personSeniorities: ["boss"] }).success).toBe(false);
@@ -178,17 +185,46 @@ describe("audience generation", () => {
   });
 });
 
-describe("docs/apollo-url-rules.md examples", () => {
-  it("every example URL round-trips through parser + generator unchanged and is valid", async () => {
-    const fs = await import("node:fs");
-    const md = fs.readFileSync("docs/apollo-url-rules.md", "utf8");
-    const urls = [...md.matchAll(/```\n(https:\/\/app\.apollo\.io\/[^\n]+)\n```/g)].map((m) => m[1]);
-    expect(urls.length).toBeGreaterThanOrEqual(3);
-    for (const u of urls) {
+describe("docs/apollo-url-rules.md (user's Apollo URL Üretici) examples", () => {
+  const params = (u: string) => u.split("?")[1].split("&").sort();
+  const docUrls = () => {
+    const md = readFileSync("docs/apollo-url-rules.md", "utf8");
+    return [...md.matchAll(/```\n(https:\/\/app\.apollo\.io\/[^\n]+)\n```/g)].map((m) => m[1])
+      .filter((u) => !u.endsWith("...") && !/UNVAN|ULKE|SEKTOR/.test(u)); // skip the fill-in template
+  };
+  it("contains all 8 global + 4 Türkiye example URLs", () => { expect(docUrls().length).toBe(12); });
+  it("every example parses without unknown params, passes validation and regenerates the same parameter set", () => {
+    for (const u of docUrls()) {
       assertValidApolloUrl(u);
       const { filters, unknownParams } = parseApolloUrl(u);
-      expect(unknownParams).toEqual([]);
-      expect(buildApolloUrl(filters)).toBe(u);
+      expect(unknownParams, u).toEqual([]);
+      const rebuilt = buildApolloUrl(filters);
+      assertValidApolloUrl(rebuilt);
+      expect(params(rebuilt), u).toEqual(params(u));
     }
+  });
+  it("people examples are reproduced character-for-character", () => {
+    const people = docUrls().filter((u) => u.includes("#/people"));
+    expect(people.length).toBe(10);
+    for (const u of people) expect(buildApolloUrl(parseApolloUrl(u).filters)).toBe(u);
+  });
+  it("T1 (Türkiye yazılım) is reproduced from rules: bilingual titles, Turkey+Türkiye, verified+likely_to_engage, no catch-all exclusion", () => {
+    const t1 = docUrls().find((u) => u.includes("Yaz%C4%B1l%C4%B1m") && u.includes("#/people"))!;
+    const f = canonicalize({
+      personTitles: ["Founder", "Kurucu", "Genel Müdür", "General Manager", "CTO"], personSeniorities: ["owner", "founder", "c_suite"],
+      personLocations: ["Turkey", "Türkiye"], organizationNumEmployeesRanges: ["11,20", "21,50", "51,100"],
+      qOrganizationKeywordTags: ["software", "Yazılım", "Bilişim"], includedOrganizationKeywordFields: ["tags", "name"], contactEmailStatusV2: ["verified", "likely_to_engage"],
+    });
+    expect(buildApolloUrl(f)).toBe(t1);
+  });
+});
+
+describe("quality warnings from the doc", () => {
+  it("flags single title, missing verified, Turkish words in global search, catch-all exclusion in Türkiye", async () => {
+    const { qualityWarnings } = await import("@/lib/apollo/presets");
+    expect(qualityWarnings(canonicalize({ personLocations: ["Netherlands"], personTitles: ["Owner"], qOrganizationKeywordTags: ["diş kliniği", "x"] })).join(" ")).toMatch(/3–6 unvan[\s\S]*verified[\s\S]*İngilizce/);
+    expect(qualityWarnings(canonicalize({ personLocations: ["Turkey"], personTitles: ["A", "B", "C"], qOrganizationKeywordTags: ["a", "b"], includedOrganizationKeywordFields: ["tags"], contactEmailStatusV2: ["verified"], contactEmailExcludeCatchAll: true })).join(" ")).toMatch(/Kural 5[\s\S]*Kural 4b/);
+    const { apolloSuitability } = await import("@/lib/apollo/presets");
+    expect(apolloSuitability("öğrenciler için uygulama").suitable).toBe(false);
   });
 });

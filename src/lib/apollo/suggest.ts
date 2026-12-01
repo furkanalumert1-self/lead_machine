@@ -41,7 +41,7 @@ export function detectCountry(text: string): string | null {
 export function ruleBasedSuggestion(productSlug: string, description: string, country: string | null): Suggestion {
   const c = country ?? detectCountry(description);
   const warnings: string[] = [];
-  const suit = apolloSuitability(description);
+  const suit = apolloSuitability(description, { turkey: c === "Turkey" });
   if (suit.note) warnings.push(suit.note);
   if (!c) return { filters: canonicalize({ searchType: "people" }), explain: { country: "Ülke belirtilmedi — lütfen hedef ülkeyi seçin." }, needsCountry: true, warnings, method: "rules" };
   const preset = PRODUCT_PRESETS[productSlug];
@@ -114,7 +114,7 @@ const CATEGORY_TO_KEYWORDS: Record<string, string[]> = {
   textile_b2b: ["textiles"], chemicals: ["chemicals"], medical: ["medical devices"], sports_outdoor: ["sporting goods"], baby: ["baby products"],
 };
 const RANGE_MAP: Record<string, string[]> = {
-  "1-10": ["1,10"], "11-50": ["11,20", "21,50"], "51-200": ["51,100", "101,200"], "201-500": ["201,500"], "501-1000": ["501,1000"], "1001-5000": ["1001,2000", "2001,5000"], "5000+": ["5001,10000", "10001"],
+  "1-10": ["1,10"], "11-50": ["11,20", "21,50"], "51-200": ["51,100", "101,200"], "201-500": ["201,500"], "501-1000": ["501,1000"], "1001-5000": ["1001,2000", "2001,5000"], "5000+": ["5001,10000", "10001,1000000"],
 };
 
 export type SegmentInsight = { dimension: string; value: string; contacted: number; positives: number; positive_rate: number | null; small_sample: boolean };

@@ -3,7 +3,7 @@ import { useMemo, useState, useTransition } from "react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Label, Select, Textarea, Badge, Notice } from "@/components/ui";
 import { buildApolloUrl, assertValidApolloUrl, canonicalize, LEADMASH_URL } from "@/lib/apollo/url";
 import { SENIORITIES, EMPLOYEE_RANGES, KEYWORD_FIELDS, VERIFIED_TECH_UIDS, POST_IMPORT_TECHNOLOGIES, type ApolloFilters, type FilterExplanation } from "@/lib/apollo/schema";
-import { applyMarketRules, presetFilters, isTurkey, PRODUCT_PRESETS, TURKEY_CITIES, GLOBAL_MARKETS, withTurkishTitles, apolloSuitability } from "@/lib/apollo/presets";
+import { applyMarketRules, presetFilters, isTurkey, PRODUCT_PRESETS, TURKEY_CITIES, GLOBAL_MARKETS, withTurkishTitles, apolloSuitability, qualityWarnings, TR_COMPANY_NAME_WORDS } from "@/lib/apollo/presets";
 import { suggestAiAction, suggestFromCampaignsAction, suggestFromReferencesAction, saveSearchAction, type SuggestResult } from "./actions";
 
 type Product = { id: string; name: string; slug: string; description: string | null };
@@ -124,7 +124,8 @@ export function ApolloBuilder({ products, campaigns, companies, initial }: Build
   });
 
   const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { setMsg("Kopyalanamadı; URL kutusundan seçip kopyalayın."); } };
-  const suit = apolloSuitability(description);
+  const suit = apolloSuitability(description, { turkey });
+  const quality = useMemo(() => qualityWarnings(filters), [filters]);
   const explained = Object.entries(explain).filter(([, v]) => v);
 
   return (
@@ -199,7 +200,7 @@ export function ApolloBuilder({ products, campaigns, companies, initial }: Build
             <MultiCheck options={EMPLOYEE_RANGES.map((r) => r.value) as unknown as readonly ApolloFilters["organizationNumEmployeesRanges"][number][]} value={filters.organizationNumEmployeesRanges} onChange={(v) => set("organizationNumEmployeesRanges", v)} labels={Object.fromEntries(EMPLOYEE_RANGES.map((r) => [r.value, r.label]))} />
           </Section>
           <Section title="Sektör & şirket kelimeleri (qOrganizationKeywordTags[])" hint={turkey ? "Kural 4: İngilizce sektör etiketleri + Türkçe şirket adı kelimeleri (Makine, İmalat, Sanayi…)." : "İngilizce sektör anahtar kelimeleri."}>
-            <TagInput value={filters.qOrganizationKeywordTags} onChange={(v) => set("qOrganizationKeywordTags", v)} placeholder="machinery, Makine…" suggestions={[...(preset?.keywordsEn ?? []), ...(turkey ? preset?.keywordsTr ?? [] : [])]} />
+            <TagInput value={filters.qOrganizationKeywordTags} onChange={(v) => set("qOrganizationKeywordTags", v)} placeholder="machinery, Makine…" suggestions={[...(preset?.keywordsEn ?? []), ...(turkey ? [...(preset?.keywordsTr ?? []), ...TR_COMPANY_NAME_WORDS] : [])]} />
             <Label>Arama alanları (includedOrganizationKeywordFields[])</Label>
             <MultiCheck options={KEYWORD_FIELDS} value={filters.includedOrganizationKeywordFields} onChange={(v) => set("includedOrganizationKeywordFields", v)} />
           </Section>
@@ -253,6 +254,7 @@ export function ApolloBuilder({ products, campaigns, companies, initial }: Build
             <Row k="E-posta" v={filters.searchType === "people" ? `${filters.contactEmailStatusV2.join(" + ") || "filtre yok"}${filters.contactEmailExcludeCatchAll ? ", catch-all hariç" : ""}` : "—"} />
           </CardContent></Card>
 
+          {quality.length > 0 && <Notice tone="blue"><b>URL kalite kontrolü:</b>{quality.map((q) => <div key={q}>• {q}</div>)}</Notice>}
           {(warnings.length > 0 || !suit.suitable) && <Notice>{[...(suit.note ? [suit.note] : []), ...warnings].map((w) => <div key={w}>{w}</div>)}</Notice>}
           {!!explained.length && <Card><CardHeader><CardTitle>AI / kural gerekçeleri</CardTitle></CardHeader><CardContent><ul className="space-y-1 text-xs">{explained.map(([k, v]) => <li key={k}><b>{k}</b>: {v}</li>)}</ul></CardContent></Card>}
           {insights != null && <Card><CardHeader><CardTitle>Analiz verisi</CardTitle></CardHeader><CardContent><pre className="max-h-64 overflow-auto text-[11px]">{JSON.stringify(insights, null, 1)}</pre></CardContent></Card>}

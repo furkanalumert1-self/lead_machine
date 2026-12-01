@@ -11,13 +11,22 @@ export const GLOBAL_MARKETS = ["Netherlands", "Germany", "United Kingdom", "Fran
 
 /** Rule 2: bilingual titles (EN ⇄ TR). */
 export const TITLE_PAIRS: Array<[string, string]> = [
-  ["Founder", "Kurucu"], ["Co-Founder", "Kurucu Ortak"], ["Owner", "Şirket Sahibi"], ["CEO", "Genel Müdür"],
-  ["General Manager", "Genel Müdür"], ["Managing Director", "Genel Müdür"], ["Export Manager", "İhracat Müdürü"],
+  // docs/apollo-url-rules.md, Kural 2
+  ["Founder", "Kurucu"], ["Co-Founder", "Kurucu Ortak"], ["Owner", "Şirket Sahibi"], ["Business Owner", "İşletme Sahibi"],
+  ["General Manager", "Genel Müdür"], ["Sales Manager", "Satış Müdürü"], ["Marketing Manager", "Pazarlama Müdürü"],
+  ["Operations Manager", "Operasyon Müdürü"], ["Chairman", "Yönetim Kurulu Başkanı"],
+  // product specific
+  ["Managing Director", "Genel Müdür"], ["CEO", "Genel Müdür"], ["Export Manager", "İhracat Müdürü"],
   ["Foreign Trade Manager", "Dış Ticaret Müdürü"], ["International Sales Manager", "Uluslararası Satış Müdürü"],
-  ["Sales Manager", "Satış Müdürü"], ["Sales Director", "Satış Direktörü"], ["Business Development Manager", "İş Geliştirme Müdürü"],
-  ["Marketing Manager", "Pazarlama Müdürü"], ["Head of Marketing", "Pazarlama Direktörü"], ["Digital Marketing Manager", "Dijital Pazarlama Müdürü"],
+  ["Sales Director", "Satış Direktörü"], ["Business Development Manager", "İş Geliştirme Müdürü"],
+  ["Head of Marketing", "Pazarlama Direktörü"], ["Digital Marketing Manager", "Dijital Pazarlama Müdürü"],
   ["Ecommerce Manager", "E-Ticaret Müdürü"], ["Head of Ecommerce", "E-Ticaret Direktörü"], ["CRM Manager", "CRM Müdürü"],
+  ["Agency Owner", "Ajans Sahibi"],
 ];
+
+/** Kural 4b: words Turkish companies put in their names (searched with includedOrganizationKeywordFields[]=name). */
+export const TR_COMPANY_NAME_WORDS = ["Yazılım", "Bilişim", "Danışmanlık", "Lojistik", "Dış Ticaret", "İnşaat", "Mühendislik", "Otomasyon", "Reklam Ajansı", "Turizm", "Makine", "İmalat", "Sanayi", "Tekstil", "E-Ticaret"];
+
 export function turkishTitleFor(en: string): string | null {
   return TITLE_PAIRS.find(([e]) => e.toLowerCase() === en.toLowerCase())?.[1] ?? null;
 }
@@ -41,11 +50,11 @@ export function applyTurkeyDefaults(f: ApolloFiltersInput, explain: FilterExplan
   x.personTitles = withTurkishTitles(x.personTitles);
   explain.personTitles ??= "Kural 2: Unvanlar Türkçe ve İngilizce karşılıklarıyla birlikte aranır.";
   if (!x.includedOrganizationKeywordFields.length) {
-    x.includedOrganizationKeywordFields = ["name", "tags"];
+    x.includedOrganizationKeywordFields = ["tags", "name"];
     explain.includedOrganizationKeywordFields = "Kural 4: Sektör etiketleri (tags) ve Türkçe şirket adı kelimeleri (name) birlikte aranır.";
   }
   if (x.searchType === "people") {
-    x.contactEmailStatusV2 = ["likely_to_engage", "verified"];
+    x.contactEmailStatusV2 = ["verified", "likely_to_engage"];
     x.contactEmailExcludeCatchAll = false;
     explain.contactEmailStatusV2 = "Kural 5: Türkiye'de keşif aşamasında verified + likely_to_engage; catch-all hariç tutulmaz. Kampanyaya aktarım öncesi e-postalar yeniden doğrulanır — likely_to_engage doğrulanmış sayılmaz.";
   }
@@ -166,12 +175,37 @@ export function presetFilters(productSlug: string, country: string, opts: { subS
 }
 
 // ------------------------------------------------------------------ suitability
-const LOW_COVERAGE = /(kuaför|kuafor|berber|güzellik salonu|restoran|restaurant|kafe|cafe|lokanta|klinik|clinic|diş hekimi|dentist|veteriner|emlak ofisi|bakkal|market|eczane|pharmacy|terzi|oto yıkama|nail|barber|salon)/i;
-export function apolloSuitability(description: string): { suitable: boolean; note: string | null } {
+const LOW_COVERAGE = /(kuaför|kuafor|berber|güzellik salonu|restoran|restaurant|kafe|cafe|lokanta|klinik|clinic|diş hekimi|dentist|veteriner|emlak ofisi|emlakçı|bakkal|market|eczane|pharmacy|terzi|oto yıkama|esnaf|dükkan|pansiyon|nail|barber|salon)/i;
+const B2C = /(öğrenci|ev hanım|tüketici|bireysel|oyuncu|gamer|spor yapan|annel|consumer|student|individuals?\b|hobbyist)/i;
+export function apolloSuitability(description: string, opts: { turkey?: boolean } = {}): { suitable: boolean; note: string | null } {
+  if (B2C.test(description)) {
+    return { suitable: false, note: "Apollo şirketlerde çalışan kişileri bulur; bireysel tüketicileri bulmaz. Hedefi B2B'ye çevirin (ör. 'spor yapan insanlar' değil 'spor salonu sahipleri')." };
+  }
   if (LOW_COVERAGE.test(description)) {
-    return { suitable: false, note: "Bu hedef kitle (yerel/mikro işletmeler) Apollo'da sınırlı kapsanıyor olabilir. Apollo URL yine oluşturulabilir; ancak Google Maps verisi için Apify (ör. Google Maps scraper) gibi alternatif kaynaklar daha verimli olabilir." };
+    return { suitable: false, note: `Bu hedef kitle (yerel/mikro işletmeler) Apollo'da ${opts.turkey ? "Türkiye'de özellikle " : ""}zayıf kapsanıyor. URL yine oluşturulabilir; ancak Google Haritalar tabanlı bir Apify kazıyıcısı daha verimli olur.` };
   }
   return { suitable: true, note: null };
+}
+
+/** Soft checks from docs/apollo-url-rules.md (never block URL generation). */
+export function qualityWarnings(f: ApolloFilters): string[] {
+  const w: string[] = [];
+  const tr = isTurkey(f);
+  if (f.searchType === "people") {
+    const n = f.personTitles.length;
+    if (n > 0 && n < 3) w.push("Tek/az unvan yazmak sonucu daraltır: 3–6 unvan önerilir.");
+    if (n > (tr ? 12 : 6)) w.push(`${n} unvan var; ${tr ? "Türkiye'de TR+EN çiftleriyle 6–12" : "3–6"} unvan önerilir.`);
+    if (!f.contactEmailStatusV2.includes("verified")) w.push("contactEmailStatusV2[]=verified her URL'de olmalı.");
+    if (f.contactEmailStatusV2.some((s) => s === "unverified" || s === "unavailable")) w.push("unverified/unavailable e-postalar varsayılan aramalara dahil edilmemeli.");
+    if (tr && f.contactEmailExcludeCatchAll) w.push("Türkiye'de contactEmailExcludeCatchAll=true listeyi eritir (Kural 5) — kaldırmanız önerilir.");
+  }
+  const k = f.qOrganizationKeywordTags.length;
+  if (k === 1) w.push("Sektör için 2–4 anahtar kelime önerilir.");
+  if (!tr && k > 4) w.push("Global aramalarda 2–4 sektör kelimesi önerilir.");
+  if (!tr && f.qOrganizationKeywordTags.some((x) => /[çğıöşüÇĞİÖŞÜ]/.test(x))) w.push("Türkiye dışı aramada sektör kelimeleri İngilizce olmalı (Apollo veritabanı İngilizce).");
+  if (tr && !f.includedOrganizationKeywordFields.includes("name")) w.push("Türkiye'de şirket adı araması (includedOrganizationKeywordFields[]=name) çoğu zaman etiketten daha isabetlidir (Kural 4b).");
+  if (!f.personLocations.length && !f.organizationLocations.length) w.push("Ülke seçilmedi.");
+  return w;
 }
 
 // ------------------------------------------------------------------ expand / narrow
@@ -213,7 +247,7 @@ export function adjustSearch(base: ApolloFilters, resultCount: number, target = 
     }
     s.push(mk("broader_keywords", "Sektör anahtar kelimelerini genişlet", b, { qOrganizationKeywordTags: [...b.qOrganizationKeywordTags, ...(tr ? ["manufacturing", "Sanayi", "Ticaret"] : ["manufacturing", "wholesale"])] }));
     if (tr) {
-      s.push(mk("tr_spelling", "Konumu 'Türkiye' yazımıyla da dene", b, { personLocations: b.personLocations.map((l) => (l === "Turkey" ? "Türkiye" : l)) }));
+      if (b.personLocations.includes("Turkey") && !b.personLocations.includes("Türkiye")) s.push(mk("tr_spelling", "Konuma 'Türkiye' yazımını da ekle (Turkey VEYA Türkiye)", b, { personLocations: [...b.personLocations, "Türkiye"] }));
       s.push(mk("tr_more_turkish", "Türkçe unvan ve şirket adı kelimelerini artır", b, { personTitles: withTurkishTitles([...b.personTitles, "Genel Müdür", "Şirket Sahibi", "Kurucu"]), includedOrganizationKeywordFields: [...new Set([...b.includedOrganizationKeywordFields, "name" as const])] }));
     }
     if (b.searchType === "people") s.push(mk("company_search", "Company search olarak dene", b, { searchType: "companies", organizationLocations: b.personLocations.length ? b.personLocations : b.organizationLocations }));
@@ -221,7 +255,7 @@ export function adjustSearch(base: ApolloFilters, resultCount: number, target = 
   }
   if (resultCount > target.max) {
     const ranges = b.organizationNumEmployeesRanges;
-    if (ranges.length > 1) s.push(mk("narrow_employees", "Çalışan aralıklarını daralt", b, { organizationNumEmployeesRanges: ranges.slice(0, Math.ceil(ranges.length / 2)) }));
+    if (ranges.length > 1) s.push(mk("narrow_employees", "Çalışan aralığını tek aralığa indir", b, { organizationNumEmployeesRanges: ranges.slice(0, 1) }));
     if (!b.personLocations.some((l) => l.includes(",")) && tr) s.push(mk("narrow_location", "Lokasyonu daralt (İstanbul)", b, { personLocations: ["Istanbul, Turkey"] }));
     else if (!b.personLocations.some((l) => l.includes(",")) && b.personLocations[0]) s.push(mk("narrow_location", "Lokasyonu daralt (başkent/en büyük şehir)", b, { personLocations: [`${capitalCity(b.personLocations[0])}, ${b.personLocations[0]}`] }));
     if (b.qOrganizationKeywordTags.length > 2) s.push(mk("specific_keywords", "Daha spesifik sektör kelimeleri kullan", b, { qOrganizationKeywordTags: b.qOrganizationKeywordTags.slice(0, 2) }));

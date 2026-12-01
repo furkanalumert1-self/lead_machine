@@ -7,7 +7,7 @@
  * - array params repeat as `key[]=value` with literal `[]`
  * - values: UTF-8 percent-encoding, space → %20, comma → %2C, no double encoding
  * - duplicates/empties removed, unsupported params never emitted, people-only filters never on company URLs
- * - same filters ⇒ same URL (values are de-duplicated and sorted)
+ * - same filters (same order) ⇒ same URL; values are de-duplicated, order kept as in docs/apollo-url-rules.md
  */
 import { ApolloFiltersSchema, type ApolloFilters, type ApolloFiltersInput, EMPLOYEE_RANGE_VALUES } from "./schema";
 import { fold } from "../text";
@@ -18,11 +18,11 @@ export const LEADMASH_URL = "https://www.leadmash.io/";
 /** Filters that only make sense for people search. */
 const PEOPLE_ONLY = new Set(["personLocations", "personTitles", "personNotTitles", "personSeniorities", "contactEmailStatusV2", "contactEmailExcludeCatchAll"]);
 
-/** Fixed parameter order → stable URLs. */
+/** Fixed parameter order, as in docs/apollo-url-rules.md examples (people template). */
 const ARRAY_PARAMS: Array<keyof ApolloFilters> = [
-  "personLocations", "organizationLocations", "personTitles", "personNotTitles", "personSeniorities",
-  "organizationNumEmployeesRanges", "qOrganizationKeywordTags", "includedOrganizationKeywordFields",
-  "currentlyUsingAnyOfTechnologyUids", "contactEmailStatusV2",
+  "personTitles", "personNotTitles", "personSeniorities", "personLocations", "organizationLocations",
+  "organizationNumEmployeesRanges", "currentlyUsingAnyOfTechnologyUids", "qOrganizationKeywordTags",
+  "includedOrganizationKeywordFields", "contactEmailStatusV2",
 ];
 
 /** Decode once if the value is already percent-encoded (prevents %2520 style double encoding). */
@@ -36,7 +36,8 @@ export function encodeValue(v: string): string {
   return encodeURIComponent(decodeIfEncoded(v.normalize("NFC").trim()));
 }
 
-function uniqSorted(values: string[], caseInsensitive = true): string[] {
+/** Trim, decode, de-duplicate (case-insensitive) while KEEPING the given order (deterministic for the same input). */
+function uniq(values: string[], caseInsensitive = true): string[] {
   const seen = new Map<string, string>();
   for (const raw of values) {
     const v = decodeIfEncoded(raw).normalize("NFC").replace(/\s+/g, " ").trim();
@@ -44,9 +45,15 @@ function uniqSorted(values: string[], caseInsensitive = true): string[] {
     const key = caseInsensitive ? fold(v) : v;
     if (!seen.has(key)) seen.set(key, v);
   }
-  // case-insensitive, locale-independent order → same filter set always yields the same URL
-  const k = (s: string) => fold(s);
-  return [...seen.values()].sort((a, b) => (k(a) < k(b) ? -1 : k(a) > k(b) ? 1 : a < b ? -1 : a > b ? 1 : 0));
+  return [...seen.values()];
+}
+
+/** Apollo stores Turkish city names in English spelling: "İstanbul, Turkey" → "Istanbul, Turkey". Country "Türkiye" stays. */
+const TR_MAP: Record<string, string> = { "ç": "c", "Ç": "C", "ğ": "g", "Ğ": "G", "ı": "i", "İ": "I", "ö": "o", "Ö": "O", "ş": "s", "Ş": "S", "ü": "u", "Ü": "U" };
+export function normalizeLocation(loc: string): string {
+  const m = loc.match(/^(.+?),\s*(Turkey|Türkiye)$/i);
+  if (!m) return loc;
+  return `${m[1].replace(/[çÇğĞıİöÖşŞüÜ]/g, (c) => TR_MAP[c])}, Turkey`;
 }
 
 /** Normalizes (validate + dedupe + sort + strip incompatible) — the canonical filter form. */
@@ -54,11 +61,13 @@ export function canonicalize(input: ApolloFiltersInput): ApolloFilters {
   const f = ApolloFiltersSchema.parse(input);
   const out: ApolloFilters = { ...f };
   for (const k of ARRAY_PARAMS) {
-    (out as Record<string, unknown>)[k] = uniqSorted((f[k] as string[]) ?? [], k !== "currentlyUsingAnyOfTechnologyUids");
+    (out as Record<string, unknown>)[k] = uniq((f[k] as string[]) ?? [], k !== "currentlyUsingAnyOfTechnologyUids");
   }
+  out.personLocations = uniq(out.personLocations.map(normalizeLocation));
+  out.organizationLocations = uniq(out.organizationLocations.map(normalizeLocation));
   // keep employee ranges in Apollo bucket order rather than alphabetical
   out.organizationNumEmployeesRanges = EMPLOYEE_RANGE_VALUES.filter((r) => f.organizationNumEmployeesRanges.includes(r));
-  out.postImportTechnologies = uniqSorted(f.postImportTechnologies);
+  out.postImportTechnologies = uniq(f.postImportTechnologies);
   if (out.searchType === "companies") {
     for (const k of PEOPLE_ONLY) {
       if (k === "contactEmailExcludeCatchAll") out.contactEmailExcludeCatchAll = false;
@@ -73,10 +82,12 @@ export function buildApolloUrl(input: ApolloFiltersInput): string {
   const parts: string[] = ["page=1"];
   if (f.searchType === "people") parts.push("sortByField=recommendations_score", "sortAscending=false");
   for (const k of ARRAY_PARAMS) {
+    if (k === "contactEmailStatusV2") {
+      if (f.revenueMin != null) parts.push(`revenueRange[min]=${f.revenueMin}`);
+      if (f.revenueMax != null) parts.push(`revenueRange[max]=${f.revenueMax}`);
+    }
     for (const v of f[k] as string[]) parts.push(`${k}[]=${encodeValue(v)}`);
   }
-  if (f.revenueMin != null) parts.push(`revenueRange[min]=${f.revenueMin}`);
-  if (f.revenueMax != null) parts.push(`revenueRange[max]=${f.revenueMax}`);
   if (f.searchType === "people" && f.contactEmailExcludeCatchAll) parts.push("contactEmailExcludeCatchAll=true");
   return `${APOLLO_BASE}${f.searchType}?${parts.join("&")}`;
 }
@@ -138,5 +149,6 @@ export function diffFilters(a: ApolloFilters, b: ApolloFilters): string[] {
 /** Stable fingerprint for "same audience" detection (ignores email/sort details). */
 export function audienceFingerprint(f: ApolloFilters, productId: string | null): string {
   const c = canonicalize(f);
-  return JSON.stringify([productId, c.searchType, c.personLocations, c.organizationLocations, c.personTitles.map((t) => t.toLowerCase()), c.organizationNumEmployeesRanges, c.qOrganizationKeywordTags.map((t) => t.toLowerCase())]);
+  const set = (a: string[]) => [...a].map((x) => fold(x)).sort();
+  return JSON.stringify([productId, c.searchType, set(c.personLocations), set(c.organizationLocations), set(c.personTitles), c.organizationNumEmployeesRanges, set(c.qOrganizationKeywordTags)]);
 }
