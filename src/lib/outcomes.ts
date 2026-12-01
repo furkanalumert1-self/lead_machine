@@ -9,13 +9,15 @@ const MEETING_STAGES = ["meeting_booked", "demo_completed", "proposal_sent", "cl
  * NOTE: signals researched *after* the campaign are not attributed to the campaign's moment in time
  * (personalization_signal dimension only uses research done before the lead was contacted).
  */
-export async function loadOutcomeRows(sb: SupabaseClient, ws: string, f: { productId?: string; campaignId?: string } = {}): Promise<OutcomeRow[]> {
+export async function loadOutcomeRows(sb: SupabaseClient, ws: string, f: { productId?: string; campaignId?: string; campaignIds?: string[]; contactedSince?: string } = {}): Promise<OutcomeRow[]> {
   const rows: OutcomeRow[] = [];
   let from = 0;
   for (;;) {
     let q = sb.from("campaign_leads").select("id, contact_id, company_id, campaign_id, status, email_reply_count, last_contacted_at, interest_status, campaigns(name, product_id, created_remote_at), contacts(job_title, seniority, lead_source, segment), companies(industry, category, country, employee_range, technologies)")
       .eq("workspace_id", ws).range(from, from + 999);
     if (f.campaignId) q = q.eq("campaign_id", f.campaignId);
+    if (f.campaignIds?.length) q = q.in("campaign_id", f.campaignIds);
+    if (f.contactedSince) q = q.gte("last_contacted_at", f.contactedSince);
     const { data, error } = await q;
     if (error) throw error;
     if (!data?.length) break;

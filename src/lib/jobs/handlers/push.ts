@@ -10,7 +10,8 @@ import { InstantlyClient } from "../../integrations/instantly/client";
 import { evaluateSuppression, loadSuppressionsFor } from "../../suppression";
 import { audit } from "../queue";
 import type { JobHandler } from "../types";
-import { NonRetryable } from "./instantly";
+import { NonRetryable } from "../errors";
+import { suppressionFreshnessProblem } from "../../sync/freshness";
 import { buildLeadPayloads } from "../../push";
 
 export const pushToInstantly: JobHandler = async (ctx) => {
@@ -22,6 +23,13 @@ export const pushToInstantly: JobHandler = async (ctx) => {
   if (!["approved", "running"].includes(push.status)) throw new NonRetryable(`push status is ${push.status}; explicit approval required`);
   const camp = push.campaigns as { id: string; external_id: string; name: string } | null;
   if (!camp?.external_id) throw new NonRetryable("target campaign has no Instantly id");
+  const stale = await suppressionFreshnessProblem(ctx.sb, ctx.ws);
+  if (stale) {
+    // retryable: once polling refreshes suppression data the push continues
+    await ctx.sb.from("campaign_pushes").update({ result: { blocked: stale } }).eq("id", pushId);
+    await ctx.sb.from("jobs").insert({ workspace_id: ctx.ws, type: "instantly.sync_bounces", payload: { trigger: "manual" }, priority: 5, dedupe_key: "bounces" }).then(() => null, () => null);
+    throw new Error(stale);
+  }
   await ctx.sb.from("campaign_pushes").update({ status: "running" }).eq("id", pushId);
 
   const { leads, blocked } = await buildLeadPayloads(ctx.sb, ctx.ws, push.contact_ids, push.variable_mapping ?? {}, null);
@@ -43,7 +51,7 @@ export const pushToInstantly: JobHandler = async (ctx) => {
       leads: batch.map((l) => ({ email: l.email, first_name: l.first_name, last_name: l.last_name, company_name: l.company_name, website: l.website, job_title: l.job_title, custom_variables: l.custom_variables })),
       skip_if_in_workspace: true,
       skip_if_in_campaign: true,
-      verify_leads_on_import: false,
+      verify_leads_on_import: push.verify_on_import !== false,
       idempotency_key: `${pushId}-${i / 500}`.slice(0, 128),
     });
     results.push(res);
@@ -54,6 +62,13 @@ export const pushToInstantly: JobHandler = async (ctx) => {
       status: created.has(l.email) ? "added" : "skipped_by_instantly",
     })), { onConflict: "campaign_id,email" });
     await ctx.sb.from("review_queue").update({ target_campaign_id: camp.id }).in("contact_id", batch.map((l) => l.contactId));
+  }
+  // link source Apollo searches → this campaign (search funnel / performance tracking)
+  const pushedIds = todo.map((l) => l.contactId);
+  if (pushedIds.length) {
+    const { data: srcs } = await ctx.sb.from("contacts").select("source_search_id").in("id", pushedIds.slice(0, 1000)).not("source_search_id", "is", null);
+    const searchIds = [...new Set((srcs ?? []).map((x) => x.source_search_id as string))];
+    if (searchIds.length) await ctx.sb.from("search_campaign_links").upsert(searchIds.map((sid) => ({ search_id: sid, campaign_id: camp.id, workspace_id: ctx.ws, relation: "fed" })), { onConflict: "search_id,campaign_id,relation", ignoreDuplicates: true });
   }
   const summary = { requested: push.contact_ids.length, blockedMissingVars: blocked.length, suppressed, alreadyPushed: doneSet.size, sent: todo.length, instantly: results };
   await ctx.sb.from("campaign_pushes").update({ status: "completed", result: summary }).eq("id", pushId);

@@ -6,10 +6,13 @@ import { uploadImport, confirmImport } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function ImportPage({ searchParams }: { searchParams: Promise<{ job?: string }> }) {
+export default async function ImportPage({ searchParams }: { searchParams: Promise<{ job?: string; search?: string }> }) {
   const sp = await searchParams;
   const { sb, workspaceId } = await requireSession();
   const { data: products } = await sb.from("products").select("id, name").eq("workspace_id", workspaceId);
+  const { data: searches } = await sb.from("apollo_searches").select("id, name, product_id, apollo_search_versions!apollo_search_versions_search_id_fkey(id, version)").eq("workspace_id", workspaceId).eq("status", "active").order("created_at", { ascending: false }).limit(100);
+  const { data: campaignsList } = await sb.from("campaigns").select("id, name, status").eq("workspace_id", workspaceId).eq("remote_state", "present").order("created_at", { ascending: false }).limit(200);
+  const preSearch = searches?.find((x) => x.id === sp.search);
   const { data: job } = sp.job ? await sb.from("import_jobs").select("*").eq("id", sp.job).eq("workspace_id", workspaceId).single() : { data: null };
   const { data: history } = await sb.from("import_jobs").select("id, file_name, status, created_at, stats").eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(15);
   const stats = (job?.stats ?? {}) as Record<string, unknown>;
@@ -19,10 +22,14 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
       <PageHeader title="Import Leads" description="CSV veya XLSX (Apollo, Leadmash, satın alınan listeler). Orijinal dosya ve tüm sütunlar saklanır; eşlenmeyen sütunlar custom_fields içinde korunur." />
       {!job && (
         <Card><CardHeader><CardTitle>1. Dosya yükle</CardTitle></CardHeader><CardContent>
-          <form action={uploadImport} className="flex flex-wrap items-end gap-3">
-            <div><Label>Dosya (.csv / .xlsx, maks 25 MB)</Label><input name="file" type="file" accept=".csv,.xlsx,.xls,.txt" required className="block text-sm" /></div>
-            <div><Label>Ürün</Label><Select name="product_id">{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></div>
-            <Button>Yükle ve analiz et</Button>
+          <form action={uploadImport} className="grid gap-3 md:grid-cols-3">
+            <div className="md:col-span-3"><Label>Dosya (.csv / .xlsx, maks 25 MB) — LeadMash exportu veya herhangi bir liste</Label><input name="file" type="file" accept=".csv,.xlsx,.xls,.txt" required className="block text-sm" /></div>
+            <div><Label>Apollo araması (opsiyonel)</Label><Select name="apollo_search_id" className="w-full" defaultValue={preSearch?.id ?? ""}><option value="">— bağımsız dosya —</option>{searches?.map((x) => <option key={x.id} value={x.id}>{x.name} (v{Math.max(0, ...((x.apollo_search_versions ?? []) as Array<{ version: number }>).map((v) => v.version))})</option>)}</Select></div>
+            <div><Label>Ürün</Label><Select name="product_id" className="w-full" defaultValue={preSearch?.product_id ?? ""}>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></div>
+            <div><Label>Kaynak</Label><Select name="lead_source" className="w-full" defaultValue={preSearch ? "leadmash" : "csv"}><option value="leadmash">LeadMash</option><option value="csv">CSV / satın alınan liste</option><option value="apollo_export">Apollo export</option><option value="manual">Manuel</option></Select></div>
+            <div><Label>Hedef kampanya (opsiyonel)</Label><Select name="target_campaign_id" className="w-full"><option value="">—</option>{campaignsList?.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.status})</option>)}</Select></div>
+            <div className="flex items-end"><Button>Yükle ve analiz et</Button></div>
+            <p className="text-xs text-muted-foreground md:col-span-3">Import sonrası: normalize → duplicate → Instantly geçmişiyle karşılaştırma (önceden iletişim kurulanlar yeni cold outreach&apos;ten çıkarılır) → exclusion/suppression → web sitesi araştırması otomatik başlar.</p>
           </form>
         </CardContent></Card>
       )}

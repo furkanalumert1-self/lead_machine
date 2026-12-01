@@ -5,6 +5,7 @@ import { detectCategory } from "./category";
 import { detectBrand } from "./brand";
 import { extractEcommerceSignals } from "./ecommerce";
 import { extractExportSignals } from "./export";
+import { fold } from "../text";
 
 export type ResearchProfile = "ecommerce" | "export" | "geo" | "generic";
 
@@ -48,7 +49,7 @@ export function pickFollowUpUrls(doc: Doc, profile: ResearchProfile, max = 4): s
     const key = u.pathname.replace(/\/$/, "");
     if (!key || key === "" || seen.has(key)) return;
     seen.add(key);
-    const label = `${u.pathname} ${doc.$(e).text()}`.toLocaleLowerCase("tr").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ı/g, "i");
+    const label = fold(`${u.pathname} ${doc.$(e).text()}`).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ı/g, "i");
     if (FOLLOW_UP_PATTERNS[profile].test(label) && !/\.(pdf|jpg|png|zip)$/i.test(u.pathname)) {
       out.push({ url: u.toString(), score: key.split("/").length });
     }

@@ -2,6 +2,7 @@
  * Reply classification. Deterministic rules first (cheap, explainable);
  * low-confidence results are escalated to the LLM job, and users can override manually.
  */
+import { fold } from "../text";
 export const REPLY_CATEGORIES = [
   "positive_reply", "interested", "meeting_request", "sample_request", "pricing_request",
   "follow_up_later", "referral", "not_interested", "wrong_person", "already_using_competitor",
@@ -34,7 +35,7 @@ export function classifyReplyRules(r: { subject: string; body: string; isAutoRep
   // strip quoted previous mail to avoid matching our own copy
   const body = stripQuoted(r.body ?? "");
   // Turkish-aware lowercasing ("İ" -> "i") so case-insensitive rules work for TR text
-  const text = `${r.subject ?? ""}\n${body}`.toLocaleLowerCase("tr");
+  const text = fold(`${r.subject ?? ""}\n${body}`);
   if (r.isAutoReply) {
     return { category: "out_of_office", confidence: 0.9, reason: "Provider flagged this message as an automatic reply" };
   }

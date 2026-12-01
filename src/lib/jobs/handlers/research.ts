@@ -13,7 +13,7 @@ import { persistAnalysis, personalizeCompany, evaluateCompanyLeads } from "../..
 import { checkBudget, recordUsage, COST_ESTIMATES } from "../../costs";
 import { enqueue, notify } from "../queue";
 import type { JobContext, JobHandler } from "../types";
-import { NonRetryable } from "./instantly";
+import { NonRetryable } from "../errors";
 
 type Payload = {
   companyIds: string[];

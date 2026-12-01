@@ -5,7 +5,7 @@ export class HttpError extends Error {
   }
 }
 
-export type RetryOpts = { retries?: number; timeoutMs?: number; baseDelayMs?: number };
+export type RetryOpts = { retries?: number; timeoutMs?: number; baseDelayMs?: number; onRetry?: (status: number) => void };
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -23,11 +23,13 @@ export async function fetchJson<T = unknown>(url: string, init: RequestInit = {}
       const retryable = res.status === 429 || res.status >= 500;
       if (!retryable || attempt >= retries) throw new HttpError(res.status, text, url);
       const ra = Number(res.headers.get("retry-after"));
-      await sleep(ra > 0 ? ra * 1000 : base * 2 ** attempt + Math.random() * 250);
+      opts.onRetry?.(res.status);
+      // Retry-After wins; otherwise exponential backoff with full jitter
+      await sleep(ra > 0 ? ra * 1000 : base * 2 ** attempt * (0.5 + Math.random()));
     } catch (e) {
       if (e instanceof HttpError) throw e;
       if (attempt >= retries) throw e;
-      await sleep(base * 2 ** attempt);
+      await sleep(base * 2 ** attempt * (0.5 + Math.random()));
     } finally {
       clearTimeout(t);
     }

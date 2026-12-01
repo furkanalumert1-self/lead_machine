@@ -8,7 +8,7 @@ import { setReplyCategory, setOpportunityStage } from "../actions";
 export const dynamic = "force-dynamic";
 const STAGES = ["new", "contacted", "replied", "interested", "meeting_booked", "demo_completed", "proposal_sent", "closed_won", "closed_lost", "churned"];
 
-export default async function Replies({ searchParams }: { searchParams: Promise<{ tab?: string; cat?: string; page?: string }> }) {
+export default async function Replies({ searchParams }: { searchParams: Promise<{ tab?: string; cat?: string; page?: string; campaign?: string; positive?: string }> }) {
   const sp = await searchParams;
   const tab = sp.tab === "pipeline" ? "pipeline" : sp.tab === "auto" ? "auto" : "human";
   const { sb, workspaceId } = await requireSession();
@@ -21,16 +21,18 @@ export default async function Replies({ searchParams }: { searchParams: Promise<
       <PageHeader title="Reply Intelligence" description="Yanıtlar kurallarla sınıflandırılır; düşük güvenli olanlar LLM'e, ardından manuel incelemeye gider. Toplam yanıt ile olumlu yanıt ayrı tutulur; otomatik yanıtlar ayrı gösterilir." />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4"><Stat label="İnsan yanıtları" value={total ?? 0} /><Stat label="Olumlu yanıtlar" value={positive ?? 0} hint="positive/interested/meeting/sample/pricing/referral" /><Stat label="Otomatik / OOO" value={auto ?? 0} /><Stat label="Düşük güvenli" value={lowConf ?? 0} /></div>
       <Tabs base="/replies" active={tab} tabs={[{ key: "human", label: "Yanıtlar" }, { key: "auto", label: "Otomatik yanıtlar" }, { key: "pipeline", label: "Satış pipeline" }]} />
-      {tab === "pipeline" ? <Pipeline /> : <ReplyList auto={tab === "auto"} cat={sp.cat} page={Number(sp.page ?? 1)} />}
+      {tab === "pipeline" ? <Pipeline /> : <ReplyList auto={tab === "auto"} cat={sp.cat} page={Number(sp.page ?? 1)} campaign={sp.campaign} positive={sp.positive === "1"} />}
     </div>
   );
 }
 
-async function ReplyList({ auto, cat, page }: { auto: boolean; cat?: string; page: number }) {
+async function ReplyList({ auto, cat, page, campaign, positive }: { auto: boolean; cat?: string; page: number; campaign?: string; positive?: boolean }) {
   const { sb, workspaceId } = await requireSession();
-  let q = sb.from("replies").select("id, from_email, subject, body_text, received_at, current_category, current_confidence, manually_classified, contact_id, campaigns(id, name), reply_classifications(category, confidence, reason, method, created_at)")
+  let q = sb.from("replies").select("id, from_email, subject, body_text, received_at, current_category, current_confidence, manually_classified, contact_id, campaigns(id, name), reply_classifications(category, confidence, reason, method, created_at), provider_interest_status, ai_category, ai_confidence")
     .eq("workspace_id", workspaceId).eq("is_auto_reply", auto).order("received_at", { ascending: false }).range((page - 1) * 50, page * 50 - 1);
   if (cat) q = q.eq("current_category", cat);
+  if (campaign) q = q.eq("campaign_id", campaign);
+  if (positive) q = q.in("current_category", POSITIVE_CATEGORIES);
   const { data } = await q;
   return (
     <div className="space-y-3">
@@ -45,6 +47,7 @@ async function ReplyList({ auto, cat, page }: { auto: boolean; cat?: string; pag
             <div className="font-medium">{r.subject}</div>
             <div className="line-clamp-4 whitespace-pre-wrap text-xs text-muted-foreground">{r.body_text}</div>
             <div className="text-xs">Neden: {hist[0]?.reason} <span className="text-muted-foreground">({hist[0]?.method})</span></div>
+            <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground"><span>Instantly interest: <b>{r.provider_interest_status ?? "—"}</b></span><span>AI: <b>{r.ai_category ?? "—"}</b>{r.ai_confidence != null && ` (${Math.round(Number(r.ai_confidence) * 100)}%)`}</span></div>
             <form action={setReplyCategory} className="flex gap-2"><input type="hidden" name="replyId" value={r.id} /><Select name="category" defaultValue={r.current_category ?? "other"}>{REPLY_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</Select><Button size="sm" variant="outline">Sınıflandırmayı değiştir</Button></form>
           </CardContent></Card>);
       })}

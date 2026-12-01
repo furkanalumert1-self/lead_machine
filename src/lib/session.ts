@@ -17,6 +17,11 @@ export async function requireSession() {
 
 export async function ensureDefaults() {
   const { sb, workspaceId } = await requireSession();
+  // lead pool monitor (default threshold 200) — one rule per product, created once
+  const { data: prods } = await sb.from("products").select("id").eq("workspace_id", workspaceId);
+  const { data: rules } = await sb.from("automation_rules").select("product_id").eq("workspace_id", workspaceId).eq("kind", "replenish_pool");
+  const missing = (prods ?? []).filter((p) => !(rules ?? []).some((r) => r.product_id === p.id));
+  if (missing.length) await sb.from("automation_rules").insert(missing.map((p) => ({ workspace_id: workspaceId, product_id: p.id, name: "Lead havuzu kontrolü", kind: "replenish_pool", enabled: true, config: { pool_min: 200 } })));
   const { count } = await sb.from("products").select("id", { count: "exact", head: true }).eq("workspace_id", workspaceId);
   if (!count) {
     await sb.from("products").insert(DEFAULT_PRODUCTS.map((p) => ({ ...p, workspace_id: workspaceId })));

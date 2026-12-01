@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import { fold } from "../text";
 
 export type Doc = { $: cheerio.CheerioAPI; html: string; htmlLower: string; text: string; textLower: string; url: string };
 
@@ -7,7 +8,7 @@ export function loadDoc(html: string, url: string): Doc {
   const $t = cheerio.load(html);
   $t("script, style, noscript, svg").remove();
   const text = $t("body").text().replace(/\s+/g, " ").trim() || $t.root().text().replace(/\s+/g, " ").trim();
-  return { $, html, htmlLower: html.toLowerCase(), text, textLower: text.toLocaleLowerCase("tr"), url };
+  return { $, html, htmlLower: html.toLowerCase(), text, textLower: fold(text), url };
 }
 
 /** ±radius chars around first match, tags stripped, whitespace collapsed. */

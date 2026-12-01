@@ -5,6 +5,7 @@
  */
 import { fetchJson, throttle } from "./http";
 import { normalizeDomain } from "../normalize";
+import { fold } from "../text";
 
 export type DiscoveryFilters = {
   countries?: string[];            // free text for Apollo; exact location strings for Prospeo
@@ -168,7 +169,7 @@ export class ProspeoProvider implements DiscoveryProvider {
 
 /** Persona heuristics: decision maker / end user / internal champion (transparent keyword rules). */
 export function classifyPersona(title: string | null, seniority: string | null): "decision_maker" | "end_user" | "internal_champion" | "unknown" {
-  const t = `${title ?? ""} ${seniority ?? ""}`.toLocaleLowerCase("tr");
+  const t = fold(`${title ?? ""} ${seniority ?? ""}`);
   if (!t.trim()) return "unknown";
   if (/(owner|founder|ceo|c-suite|c_suite|genel müdür|kurucu|sahibi|yönetim kurulu|chief|president|managing director|partner|ortak)/.test(t)) return "decision_maker";
   if (/(director|direktör|head|vp|vice president|müdür|manager)/.test(t)) return /(e-?commerce|e-ticaret|marketing|pazarlama|export|ihracat|sales|satış|growth|crm|digital|dijital)/.test(t) ? "internal_champion" : "decision_maker";

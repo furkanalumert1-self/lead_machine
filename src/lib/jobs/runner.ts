@@ -14,6 +14,9 @@ import { runDiscovery } from "./handlers/discovery";
 import { pushToInstantly } from "./handlers/push";
 import { runLookalike } from "./handlers/lookalike";
 import { classifyReplyLlm, recommendIcp, runAutomation } from "./handlers/intelligence";
+import { weeklyAudience, poolMonitor, icpDaily } from "./handlers/audience";
+import { NonRetryable } from "./errors";
+import { nextWeekday } from "../sync/polling";
 
 export const HANDLERS: Record<string, JobHandler> = {
   "instantly.sync_campaigns": instantly.syncCampaigns,
@@ -23,6 +26,12 @@ export const HANDLERS: Record<string, JobHandler> = {
   "instantly.sync_status": instantly.syncStatus,
   "instantly.reconcile": instantly.reconcile,
   "instantly.webhook_event": instantly.processWebhookEvent,
+  "instantly.detect_capabilities": instantly.detectCapabilities,
+  "instantly.sync_bounces": instantly.syncBouncesUnsubscribes,
+  "instantly.sync_active_leads": instantly.syncActiveLeads,
+  "audience.weekly": weeklyAudience,
+  "pool.monitor": poolMonitor,
+  "icp.daily": icpDaily,
   "research.websites": researchWebsites,
   "import.process": processImport,
   "discovery.run": runDiscovery,
@@ -54,7 +63,7 @@ export async function runJob(sb: SupabaseClient, job: JobRow, budgetMs: number) 
     }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    const nonRetryable = e instanceof instantly.NonRetryable;
+    const nonRetryable = e instanceof NonRetryable;
     const dead = nonRetryable || job.attempts >= job.max_attempts;
     await log("error", msg, { attempt: job.attempts, nonRetryable });
     await sb.from("jobs").update({
@@ -81,23 +90,23 @@ export async function drain(sb: SupabaseClient, workerId: string, totalMs: numbe
   return processed;
 }
 
-/** Default recurring schedules (editable in Automations → Sync schedule). */
-export const DEFAULT_SCHEDULES = [
-  { job_type: "instantly.sync_status", interval_minutes: 15 },
-  { job_type: "instantly.sync_metrics", interval_minutes: 60 },
-  { job_type: "instantly.reconcile", interval_minutes: 1440 },
-];
+/** Default recurring schedules = PollingSyncProvider resources (editable in Integrations → Instantly). */
+export { POLLING_RESOURCES as DEFAULT_POLLING } from "../sync/polling";
 
 /** Enqueue due scheduled_jobs + automation rules. Safe to call every minute. */
 export async function tickScheduler(sb: SupabaseClient) {
   const now = new Date();
   const { data: due } = await sb.from("scheduled_jobs").select("*").eq("enabled", true).lte("next_run_at", now.toISOString()).limit(100);
   for (const s of due ?? []) {
-    await enqueue(sb, s.workspace_id, s.job_type, s.payload ?? {}, { dedupeKey: `sched:${s.job_type}:${JSON.stringify(s.payload ?? {})}`, priority: 60 });
-    await sb.from("scheduled_jobs").update({ last_run_at: now.toISOString(), next_run_at: new Date(now.getTime() + s.interval_minutes * 60_000).toISOString() }).eq("id", s.id);
+    const payload = (s.payload ?? {}) as { day?: number; hour?: number };
+    await enqueue(sb, s.workspace_id, s.job_type, { ...payload, trigger: "schedule" }, { dedupeKey: `sched:${s.job_type}`, priority: s.job_type.startsWith("instantly.sync_replies") || s.job_type.startsWith("instantly.sync_bounces") ? 30 : 60 });
+    // weekly jobs keep their weekday/hour; others run every interval
+    const next = payload.day != null ? nextWeekday(payload.day, payload.hour ?? 6, now) : new Date(now.getTime() + s.interval_minutes * 60_000);
+    await sb.from("scheduled_jobs").update({ last_run_at: now.toISOString(), next_run_at: next.toISOString() }).eq("id", s.id);
   }
   // automation rules: once per day per rule (scheduled_discovery) / hourly check (replenish_pool)
-  const { data: rules } = await sb.from("automation_rules").select("id, workspace_id, kind, last_run_at, config").eq("enabled", true);
+  // replenish_pool / weekly_audience are handled by the pool.monitor / audience.weekly schedules
+  const { data: rules } = await sb.from("automation_rules").select("id, workspace_id, kind, last_run_at, config").eq("enabled", true).eq("kind", "scheduled_discovery");
   for (const r of rules ?? []) {
     const every = r.kind === "replenish_pool" ? 3600_000 : 86400_000 - 600_000;
     if (r.last_run_at && now.getTime() - new Date(r.last_run_at).getTime() < every) continue;

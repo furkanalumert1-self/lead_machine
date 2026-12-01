@@ -71,7 +71,11 @@ export function runQc(i: QcInput, now = new Date()): { checks: QcCheck[]; bucket
   else if (!i.email || INVALID.has(v)) bucket = "invalid_email";
   else if (i.researchStatus !== "completed" || missingVars.length) bucket = "needs_research";
   else if (lowConfVars.length || (i.brandConfidence ?? 0) < 0.6 || !["verified", "manual"].includes(i.categoryStatus) || i.onlineStoreDetected === false && i.productProfile === "ecommerce" || i.segment === "B") bucket = "low_confidence";
-  else if (!VALID.has(v) && !i.allowUnverified) bucket = "invalid_email";
+  else if (!VALID.has(v) && !i.allowUnverified) {
+    // likely_to_engage / catch-all / unverified: wait in review, never treated as verified
+    bucket = "low_confidence";
+    reasons.push(`E-posta doğrulanmamış (${v || "durum yok"}) — likely_to_engage ve catch-all doğrulanmış sayılmaz; aktarım öncesi doğrulama gerekir`);
+  }
   else bucket = "ready_for_approval";
   if (bucket === "low_confidence" && lowConfVars.length) reasons.push(`Low-confidence variables: ${lowConfVars.join(", ")}`);
   if (bucket === "low_confidence" && i.segment === "B") reasons.push("Segment B — manual review recommended");

@@ -4,6 +4,7 @@ import { isConfigured } from "@/lib/env";
 import { PageHeader, Card, CardHeader, CardTitle, CardContent, Button, Select, Input, Label, Textarea, Table, Th, Td, StatusBadge, Notice, Badge } from "@/components/ui";
 import { buildLeadPayloads, previewEmail } from "@/lib/push";
 import { qcSample } from "@/lib/qc";
+import { suppressionFreshnessProblem } from "@/lib/sync/freshness";
 import { createPush, approvePush, createInstantlyCampaign, saveAudience } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ export default async function Builder({ searchParams }: { searchParams: Promise<
   // account-level outreach rule: by default 1 contact per company per push
   const seen = new Map<string, number>();
   const target = campaigns?.find((c) => c.id === sp.campaign);
+  const { data: pushes } = await sb.from("campaign_pushes").select("id, status, created_at, contact_ids, campaigns(name)").eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(20);
   return (
     <div className="space-y-4">
       <PageHeader title="Campaign Builder" description="Onaylanan leadleri mevcut bir Instantly kampanyasına ekleyin, yeni kampanya oluşturun (başlatılmaz), CSV indirin veya hazır kitle olarak kaydedin. Lead ekleme ve kampanyayı başlatma ayrı işlemlerdir; uygulama hiçbir kampanyayı başlatmaz." />
@@ -51,6 +53,10 @@ export default async function Builder({ searchParams }: { searchParams: Promise<
           <div><Label>Kampanyaya hazır kitle olarak kaydet</Label><Input name="name" placeholder="Kitle adı" /></div><Button variant="outline">Kaydet</Button>
         </form>
       </CardContent></Card>
+      <Card id="transfers"><CardHeader><CardTitle>Instantly aktarımları</CardTitle></CardHeader><CardContent>
+        {!pushes?.length ? <div className="text-sm text-muted-foreground">Henüz aktarım yok.</div> : (
+          <table className="w-full text-sm"><tbody>{pushes.map((p) => <tr key={p.id} className="border-b border-border"><td className="py-1"><a className="hover:underline" href={`/builder?push=${p.id}`}>{(p.campaigns as unknown as { name: string } | null)?.name ?? "—"}</a></td><td><StatusBadge status={p.status} /></td><td className="text-xs">{p.contact_ids.length} lead</td><td className="text-xs text-muted-foreground">{new Date(p.created_at).toLocaleString("tr-TR")}</td></tr>)}</tbody></table>)}
+      </CardContent></Card>
       <Card><CardHeader><CardTitle>Yeni Instantly kampanyası oluştur (başlatılmaz)</CardTitle></CardHeader><CardContent>
         <form action={createInstantlyCampaign} className="grid gap-3 md:grid-cols-2">
           <input type="hidden" name="product_id" value={productId} />
@@ -68,9 +74,11 @@ export default async function Builder({ searchParams }: { searchParams: Promise<
 
 async function PushView({ id }: { id: string }) {
   const { sb, workspaceId } = await requireSession();
-  const { data: push } = await sb.from("campaign_pushes").select("*, campaigns(id, name, personalization_variables)").eq("id", id).single();
+  const { data: push } = await sb.from("campaign_pushes").select("*, campaigns(id, name, status, personalization_variables)").eq("id", id).single();
   if (!push) return <Notice tone="red">Aktarım bulunamadı.</Notice>;
-  const camp = push.campaigns as { id: string; name: string; personalization_variables: string[] } | null;
+  const camp = push.campaigns as { id: string; name: string; status: string; personalization_variables: string[] } | null;
+  const campActive = ["active", "running_subsequences"].includes(camp?.status ?? "");
+  const freshness = push.status === "pending_approval" ? await suppressionFreshnessProblem(sb, workspaceId) : null;
   const required = (camp?.personalization_variables ?? []).filter((v) => !["firstName", "lastName", "companyName", "email", "website", "jobTitle", "sendingAccountFirstName", "accountSignature", "unsubscribe"].includes(v));
   const { leads, blocked } = await buildLeadPayloads(sb, workspaceId, push.contact_ids, push.variable_mapping ?? {}, required);
   const { data: seq } = await sb.from("campaign_sequences").select("subject, body, step_index").eq("campaign_id", camp?.id).eq("is_current", true).eq("variant_index", 0).order("step_index");
@@ -97,7 +105,12 @@ async function PushView({ id }: { id: string }) {
       {push.status === "pending_approval" && (
         <Card className="border-primary"><CardHeader><CardTitle>Açık onay</CardTitle></CardHeader><CardContent>
           <p className="mb-2 text-sm">Aktarımdan hemen önce son duplicate, suppression ve idempotency kontrolleri tekrar çalışır. Leadler kampanyaya <b>eklenir</b>; kampanya <b>başlatılmaz</b>.</p>
-          <form action={approvePush} className="flex gap-2"><input type="hidden" name="id" value={push.id} /><Input name="confirm" placeholder="ONAYLIYORUM yazın" className="max-w-xs" /><Button disabled={!canApprove}>Leadleri Instantly&apos;ye ekle</Button></form>
+          {campActive && <Notice tone="red">Hedef kampanya şu an AKTİF. Leadler eklendiği anda Instantly mail göndermeye başlayabilir.</Notice>}
+          {freshness && <Notice tone="red">{freshness}</Notice>}
+          <form action={approvePush} className="mt-2 flex flex-wrap items-center gap-2"><input type="hidden" name="id" value={push.id} /><Input name="confirm" placeholder="ONAYLIYORUM yazın" className="max-w-xs" />
+            {campActive && <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="active_ack" /> Aktif kampanyaya eklemeyi ve olası gönderimi onaylıyorum</label>}
+            <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="verify" defaultChecked /> Instantly import sırasında e-postaları doğrulasın (verify_leads_on_import — Instantly kredisi kullanabilir)</label>
+            <Button disabled={!canApprove || !!freshness}>Leadleri Instantly&apos;ye ekle</Button></form>
         </CardContent></Card>
       )}
     </div>

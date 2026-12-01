@@ -19,7 +19,8 @@ export const classifyReplyLlm: JobHandler = async (ctx) => {
   if (!j || !REPLY_CATEGORIES.includes(j.category as never)) return { done: true, result: { invalid: res.text.slice(0, 200) } };
   const conf = Math.max(0, Math.min(1, Number(j.confidence) || 0.5));
   await ctx.sb.from("reply_classifications").insert({ workspace_id: ctx.ws, reply_id: r.id, category: j.category, confidence: conf, reason: String(j.reason).slice(0, 500), method: "llm" });
-  await ctx.sb.from("replies").update({ current_category: j.category, current_confidence: conf }).eq("id", r.id);
+  // AI result stored separately; effective category only changes while no manual label exists
+  await ctx.sb.from("replies").update({ ai_category: j.category, ai_confidence: conf, ...(r.manually_classified ? {} : { current_category: j.category, current_confidence: conf }) }).eq("id", r.id);
   return { done: true };
 };
 
@@ -33,7 +34,11 @@ export const recommendIcp: JobHandler = async (ctx) => {
     const { data } = await ctx.sb.from("icp_profiles").insert({ workspace_id: ctx.ws, product_id: productId, name: "Default ICP" }).select("id").single();
     profile = data;
   }
-  const { data: last } = await ctx.sb.from("icp_versions").select("version").eq("icp_profile_id", profile!.id).order("version", { ascending: false }).limit(1).maybeSingle();
+  const { data: last } = await ctx.sb.from("icp_versions").select("version, company_filters, person_filters").eq("icp_profile_id", profile!.id).order("version", { ascending: false }).limit(1).maybeSingle();
+  if ((ctx.job.payload as { onlyIfChanged?: boolean }).onlyIfChanged && last
+    && JSON.stringify(last.company_filters) === JSON.stringify(proposal.company_filters) && JSON.stringify(last.person_filters) === JSON.stringify(proposal.person_filters)) {
+    return { done: true, result: { unchanged: true } };
+  }
   await ctx.sb.from("icp_versions").insert({
     workspace_id: ctx.ws, icp_profile_id: profile!.id, version: (last?.version ?? 0) + 1, status: "proposed", origin: "ai_recommendation",
     company_filters: proposal.company_filters, person_filters: proposal.person_filters, buying_signals: {},
@@ -51,15 +56,14 @@ export const runAutomation: JobHandler = async (ctx) => {
   const c = rule.config as Record<string, unknown>;
   const now = new Date();
   if (c.weekdays_only && [0, 6].includes(now.getUTCDay())) return { done: true, result: { skipped: "weekend" } };
-  let target = Number(c.daily_company_target ?? 50);
-  if (rule.kind === "replenish_pool") {
-    const { count } = await ctx.sb.from("review_queue").select("id", { count: "exact", head: true }).eq("workspace_id", ctx.ws).eq("product_id", rule.product_id).in("bucket", ["ready_for_approval", "approved"]);
-    if ((count ?? 0) >= Number(c.pool_min ?? 200)) {
-      await ctx.sb.from("automation_rules").update({ last_run_at: now.toISOString(), last_status: `pool ok (${count})` }).eq("id", rule.id);
-      return { done: true, result: { pool: count } };
-    }
-    target = Number(c.replenish_companies ?? 300);
+  if (rule.kind === "replenish_pool" || rule.kind === "weekly_audience") {
+    // URL-based workflow: produce audience recommendations + notifications, never API lead pulls
+    await enqueue(ctx.sb, ctx.ws, rule.kind === "replenish_pool" ? "pool.monitor" : "audience.weekly", { days: c.days ?? 30, count: c.count ?? 5 }, { dedupeKey: `${rule.kind}:${rule.id}`, priority: 90 });
+    await ctx.sb.from("automation_rules").update({ last_run_at: now.toISOString(), last_status: "queued" }).eq("id", rule.id);
+    return { done: true };
   }
+  // scheduled_discovery (optional, requires Apollo/Prospeo API keys)
+  const target = Number(c.daily_company_target ?? 50);
   const params = {
     productId: rule.product_id, provider: (c.provider as string) ?? "apollo", countries: c.countries, industries: c.industries, keywords: c.keywords,
     employeeMin: c.employee_min ?? null, employeeMax: c.employee_max ?? null, companyTarget: target, contactsPerCompany: Number(c.contacts_per_company ?? 2),

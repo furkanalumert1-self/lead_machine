@@ -6,11 +6,12 @@ import { fmtDate, pct, ratio } from "@/lib/utils";
 import { loadOutcomeRows } from "@/lib/outcomes";
 import { breakdown, MIN_SAMPLE } from "@/lib/analytics";
 import { syncCampaignLeads, updateCampaignMeta } from "../../actions";
+import { generateAudienceFromCampaign } from "../../apollo/actions";
 
 export const dynamic = "force-dynamic";
 
-const TABS = ["overview", "leads", "sequences", "replies", "performance", "audience", "insights", "similar"];
-const LABELS: Record<string, string> = { overview: "Overview", leads: "Leads", sequences: "Sequences", replies: "Replies", performance: "Performance", audience: "Audience Analysis", insights: "AI Insights", similar: "Similar Audience" };
+const TABS = ["overview", "leads", "sequences", "replies", "performance", "audience", "insights", "recommendations", "similar"];
+const LABELS: Record<string, string> = { overview: "Overview", leads: "Leads", sequences: "Sequences", replies: "Replies", performance: "Performance", audience: "Audience Analysis", insights: "AI Insights", recommendations: "New Audience Recommendations", similar: "Reference Companies" };
 
 export default async function CampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; page?: string }> }) {
   const { id } = await params;
@@ -25,7 +26,14 @@ export default async function CampaignDetail({ params, searchParams }: { params:
   return (
     <div>
       <PageHeader title={c.name} description={<span>Instantly ID <code className="text-xs">{c.external_id}</code> · <StatusBadge status={c.status} /> {c.remote_state === "deleted_remotely" && <Badge tone="red">deleted remotely</Badge>} · Son senkronizasyon: {fmtDate(c.last_synced_at)} <StatusBadge status={c.sync_status} /></span>}
-        actions={<form action={syncCampaignLeads}><input type="hidden" name="campaignId" value={c.id} /><Button size="sm" variant="outline">Leadleri yeniden senkronize et</Button></form>} />
+        actions={<>
+          <form action={syncCampaignLeads}><input type="hidden" name="campaignId" value={c.id} /><Button size="sm" variant="outline">Sync Campaign</Button></form>
+          <Link href={`/campaigns/${id}?tab=insights`}><Button size="sm" variant="outline">Analyze Campaign</Button></Link>
+          <form action={generateAudienceFromCampaign}><input type="hidden" name="campaign_id" value={c.id} /><Button size="sm">Generate New Audience</Button></form>
+          <Link href={`/apollo?mode=campaign&campaigns=${id}${c.product_id ? `&product=${c.product_id}` : ""}`}><Button size="sm" variant="outline">Generate Apollo URL</Button></Link>
+          <a href={`/api/export/campaign?id=${id}`}><Button size="sm" variant="outline">Export Leads</Button></a>
+          <Link href={`/replies?campaign=${id}&positive=1`}><Button size="sm" variant="ghost">View Positive Replies</Button></Link>
+        </>} />
       {c.sync_error && <div className="mb-3"><Notice tone="red">Senkronizasyon hatası: {c.sync_error}</Notice></div>}
       <Tabs base={`/campaigns/${id}`} active={tab} tabs={TABS.map((t) => ({ key: t, label: LABELS[t] }))} />
       {tab === "overview" && <OverviewTab c={c} m={m} products={products ?? []} />}
@@ -34,6 +42,7 @@ export default async function CampaignDetail({ params, searchParams }: { params:
       {tab === "replies" && <RepliesTab id={id} />}
       {tab === "performance" && <PerformanceTab id={id} m={m} />}
       {(tab === "audience" || tab === "insights") && <AudienceTab id={id} workspaceId={workspaceId} insights={tab === "insights"} />}
+      {tab === "recommendations" && <RecommendationsTab id={id} />}
       {tab === "similar" && <SimilarTab id={id} />}
     </div>
   );
@@ -198,10 +207,28 @@ async function SimilarTab({ id }: { id: string }) {
   if (!cos.size) return <Empty>Bu kampanyada olumlu yanıt veren firma yok; benzer kitle referansı oluşturulamıyor.</Empty>;
   return (
     <Card><CardHeader><CardTitle>Olumlu yanıt veren firmalar (lookalike referansı olarak kullanılabilir)</CardTitle></CardHeader><CardContent>
-      <form action="/lookalike" className="space-y-2">
+      <form action="/apollo" className="space-y-2"><input type="hidden" name="mode" value="reference" />
         {[...cos.values()].map((c) => <label key={c.id} className="flex items-center gap-2 text-sm"><input type="checkbox" name="ref" value={c.id} defaultChecked /> {c.name} <span className="text-muted-foreground">{c.domain}</span></label>)}
-        <Button size="sm">Benzer firmaları bul →</Button>
+        <Button size="sm">Bu firmalardan hedef kitle oluştur →</Button>
       </form>
     </CardContent></Card>
+  );
+}
+
+async function RecommendationsTab({ id }: { id: string }) {
+  const { sb } = await requireSession();
+  const { data } = await sb.from("audience_recommendations").select("id, title, rationale, status, apollo_url, apollo_search_id, created_at").contains("source_campaign_ids", [id]).order("created_at", { ascending: false });
+  const { data: links } = await sb.from("search_campaign_links").select("relation, apollo_searches(id, name)").eq("campaign_id", id);
+  return (
+    <div className="space-y-3">
+      {!data?.length && <Empty>Bu kampanyadan henüz öneri üretilmedi. &quot;Generate New Audience&quot; butonunu kullanın.</Empty>}
+      {data?.map((r) => (
+        <Card key={r.id}><CardContent className="space-y-1 p-3 text-sm">
+          <div className="flex items-center gap-2"><b>{r.title}</b><StatusBadge status={r.status === "suggested" ? "pending" : r.status === "accepted" ? "ok" : "paused"} /><span className="text-xs text-muted-foreground">{fmtDate(r.created_at)}</span></div>
+          <p className="text-xs text-muted-foreground">{r.rationale}</p>
+          <div className="flex gap-2"><Link href={`/audiences?highlight=${r.id}&status=${r.status}`}><Button size="sm" variant="outline">Öneriyi aç</Button></Link>{r.apollo_search_id && <Link href={`/searches/${r.apollo_search_id}`}><Button size="sm" variant="ghost">Kayıtlı arama →</Button></Link>}</div>
+        </CardContent></Card>))}
+      {!!links?.length && <Card><CardHeader><CardTitle>Bu kampanyayla ilişkili Apollo aramaları</CardTitle></CardHeader><CardContent>{links.map((l, i) => { const s = l.apollo_searches as unknown as { id: string; name: string } | null; return s && <div key={i} className="text-sm"><Link className="hover:underline" href={`/searches/${s.id}`}>{s.name}</Link> <Badge>{l.relation === "source" ? "bu kampanyadan üretildi" : "bu kampanyayı besledi"}</Badge></div>; })}</CardContent></Card>}
+    </div>
   );
 }

@@ -5,7 +5,7 @@ import { upsertCompanies, upsertContacts } from "../../entities";
 import { evaluateSuppression, loadSuppressionsFor } from "../../suppression";
 import { enqueue } from "../queue";
 import type { JobHandler } from "../types";
-import { NonRetryable } from "./instantly";
+import { NonRetryable } from "../errors";
 
 const CHUNK = 250;
 
@@ -62,9 +62,22 @@ export const processImport: JobHandler = async (ctx) => {
 
     const companyMap = await upsertCompanies(ctx.sb, ctx.ws, toCreate.filter((n) => n.company).map((n) => n.company as Record<string, unknown> & { domain: string | null }), { source: `import:${job.file_type}`, confidence: 0.6 });
     const contactMap = await upsertContacts(ctx.sb, ctx.ws, toCreate.filter((n) => n.contact && (n.email || n.linkedin)).map((n) => ({
-      ...n.contact!, company_id: n.domain ? companyMap.get(n.domain) ?? null : null, lead_source: job.file_type, assigned_product_id: job.product_id,
+      ...n.contact!, company_id: n.domain ? companyMap.get(n.domain) ?? null : null, lead_source: job.lead_source ?? job.file_type, assigned_product_id: job.product_id,
     })), { source: `import:${job.file_type}`, confidence: 0.6 });
     companyMap.forEach((id) => companyIdsAll.add(id));
+    // keep the SOURCE's email status (e.g. Apollo via LeadMash); it is not an independent verification
+    for (const n of toCreate) {
+      if (!n.email || !n.emailStatus) continue;
+      const cid = contactMap.get(n.email);
+      if (!cid) continue;
+      await ctx.sb.from("contact_emails").upsert({ workspace_id: ctx.ws, contact_id: cid, email: n.email, is_primary: true, verification_status: n.emailStatus, verification_provider: `source:${job.lead_source ?? job.file_type}`, verified_at: null, source: job.lead_source ?? job.file_type }, { onConflict: "workspace_id,email" });
+    }
+    // first-touch attribution for the search funnel (never overwrite an earlier source)
+    const newContactIds = [...contactMap.values()];
+    if (newContactIds.length) {
+      await ctx.sb.from("contacts").update({ source_import_job_id: job.id, ...(job.apollo_search_id ? { source_search_id: job.apollo_search_id } : {}) })
+        .in("id", newContactIds).is("source_import_job_id", null);
+    }
 
     for (const r of rowsOut) {
       const nrm = r.normalized as { email: string | null; domain: string | null; linkedin: string | null };
@@ -95,14 +108,16 @@ export const processImport: JobHandler = async (ctx) => {
   stats.research_pending = (cos ?? []).filter((c) => c.research_status !== "completed").length;
   stats.ready_for_enrichment = (cos ?? []).filter((c) => c.research_status === "completed").length;
   await ctx.sb.from("import_jobs").update({ status: "completed", stats }).eq("id", job.id);
+  if (job.apollo_search_id) await ctx.sb.from("apollo_searches").update({ workflow_status: "deduplication_completed" }).eq("id", job.apollo_search_id);
 
   // queue website research for companies (batched by 50, cache-aware)
   const pending = (cos ?? []).filter((c) => c.research_status !== "completed").map((c) => c.id);
   if (job.product_id && pending.length && (job.column_mapping as Record<string, unknown>).__research !== false) {
     const { data: rj } = await ctx.sb.from("research_jobs").insert({ workspace_id: ctx.ws, kind: "website_research", product_id: job.product_id, params: { importJobId: job.id, companies: pending.length }, status: "running", started_at: new Date().toISOString() }).select("id").single();
     for (let i = 0; i < pending.length; i += 50) {
-      await enqueue(ctx.sb, ctx.ws, "research.websites", { companyIds: pending.slice(i, i + 50), productId: job.product_id, researchJobId: rj?.id }, { researchJobId: rj?.id, priority: 100 });
+      await enqueue(ctx.sb, ctx.ws, "research.websites", { companyIds: pending.slice(i, i + 50), productId: job.product_id, researchJobId: rj?.id, targetCampaignId: job.target_campaign_id }, { researchJobId: rj?.id, priority: 100 });
     }
+    if (job.apollo_search_id) await ctx.sb.from("apollo_searches").update({ workflow_status: "research_queued" }).eq("id", job.apollo_search_id);
     await ctx.sb.from("companies").update({ research_status: "queued" }).in("id", pending);
   }
   return { done: true, result: stats as unknown as Record<string, unknown> };

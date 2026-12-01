@@ -2,10 +2,11 @@
  * Column auto-mapping for CSV/XLSX imports (Apollo, Leadmash, purchased lists, Instantly exports).
  * Unmapped columns are NEVER dropped: they are kept in custom_fields and in import_rows.raw.
  */
+import { fold } from "../text";
 export const TARGET_FIELDS = [
   "first_name", "last_name", "full_name", "email", "job_title", "seniority", "department", "phone", "linkedin_url",
   "company_name", "brand_name", "domain", "website", "industry", "sub_industry", "country", "city",
-  "employee_count", "revenue_range", "technologies", "company_linkedin_url", "salutation",
+  "employee_count", "revenue_range", "technologies", "company_linkedin_url", "salutation", "email_status",
 ] as const;
 export type TargetField = (typeof TARGET_FIELDS)[number];
 
@@ -32,9 +33,24 @@ const SYNONYMS: Record<TargetField, string[]> = {
   technologies: ["technologies", "tech stack", "teknolojiler"],
   company_linkedin_url: ["company linkedin url", "company linkedin", "organization linkedin"],
   salutation: ["salutation", "hitap", "gender", "cinsiyet", "title prefix"],
+  email_status: ["email status", "email_status", "e-posta durumu", "email verification", "verification status", "email verification status"],
 };
 
-const norm = (s: string) => s.toLocaleLowerCase("tr").replace(/[_\-.]/g, " ").replace(/\s+/g, " ").trim();
+/** Source email status → normalized token. "likely to engage"/catch-all are NOT verified. */
+export function normalizeEmailStatus(v: string | null | undefined): string | null {
+  if (!v) return null;
+  const s = v.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (["verified", "valid", "deliverable"].includes(s)) return "verified";
+  if (["likely_to_engage", "likely"].includes(s)) return "likely_to_engage";
+  if (["catch_all", "catchall", "accept_all", "accept_all_unverifiable"].includes(s)) return "catch_all";
+  if (["invalid", "undeliverable", "bounced"].includes(s)) return "invalid";
+  if (["unavailable", "unverified", "unknown", "guessed", "extrapolated"].includes(s)) return "unverified";
+  return s.slice(0, 40);
+}
+
+const PERSON_FIELDS = new Set<TargetField>(["first_name", "last_name", "full_name", "email", "email_status", "job_title", "seniority", "department", "phone", "linkedin_url", "salutation"]);
+
+const norm = (s: string) => fold(s).replace(/[_\-.]/g, " ").replace(/\s+/g, " ").trim();
 
 /** Returns header -> target field (or null). Each target used at most once (best match wins). */
 export function autoMap(headers: string[]): Record<string, TargetField | null> {
@@ -48,7 +64,9 @@ export function autoMap(headers: string[]): Record<string, TargetField | null> {
       for (const f of TARGET_FIELDS) {
         if (used.has(f)) continue;
         const syn = SYNONYMS[f].map(norm);
-        const hit = pass === 1 ? syn.includes(nh) : syn.some((s) => s.length > 3 && (nh.includes(s) || (nh.length > 3 && s.includes(nh))));
+        // pass 2 (fuzzy) never maps company-ish headers to person fields ("Company Name for Emails" ≠ full_name)
+        if (pass === 2 && PERSON_FIELDS.has(f) && /(company|organization|organisation|firma|şirket|account)/.test(nh)) continue;
+        const hit = pass === 1 ? syn.includes(nh) : syn.some((s) => s.length > 4 && (nh.includes(s) || (nh.length > 4 && s.includes(nh))));
         if (hit) { result[h] = f; used.add(f); break; }
       }
     }

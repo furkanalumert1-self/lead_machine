@@ -17,7 +17,7 @@ export default async function Research() {
   }
   return (
     <div className="space-y-4">
-      <PageHeader title="Website Research" description="Apify ile önce yalnızca ana sayfa (ham HTML, script'ler korunur). Sinyaller yetersizse kontrollü ikinci tur (en fazla 4 sayfa), JS ile yüklenen sitelerde tarayıcı tabanlı tarama. Aynı domain cache süresi içinde tekrar taranmaz." />
+      <PageHeader title="Website Research" description="CSV/LeadMash importundan sonra otomatik başlar. Apify ile önce yalnızca ana sayfa (ham HTML, script'ler korunur). Sinyaller yetersizse kontrollü ikinci tur (en fazla 4 sayfa), JS ile yüklenen sitelerde tarayıcı tabanlı tarama. Aynı domain cache süresi içinde tekrar taranmaz." />
       {!isConfigured("apify") && <Notice>Apify bağlı değil (APIFY_TOKEN). Araştırma işleri başlatılamaz.</Notice>}
       <div className="grid grid-cols-3 gap-2 md:grid-cols-6">{Object.entries(counts).map(([k, v]) => <Card key={k}><CardContent className="p-3"><div className="text-xs text-muted-foreground">{k}</div><div className="text-xl font-semibold">{v}</div></CardContent></Card>)}</div>
       <Card><CardHeader><CardTitle>Araştırma başlat</CardTitle></CardHeader><CardContent>
@@ -30,7 +30,7 @@ export default async function Research() {
           <Button disabled={!isConfigured("apify")}>Başlat</Button>
         </form>
       </CardContent></Card>
-      <Card><CardHeader><CardTitle>Araştırma işleri</CardTitle></CardHeader><CardContent>
+      <Card id="jobs"><CardHeader><CardTitle>Araştırma işleri (Research Jobs)</CardTitle></CardHeader><CardContent>
         <Table><thead><tr><Th>Oluşturma</Th><Th>Durum</Th><Th>Firma</Th><Th>Araştırılan</Th><Th>Tahmini</Th><Th>Gerçek</Th><Th>Hata</Th></tr></thead>
           <tbody>{(jobs ?? []).map((j) => <tr key={j.id}><Td className="text-xs">{fmtDate(j.created_at)}</Td><Td><StatusBadge status={j.status} /></Td><Td>{(j.params as { companies?: number }).companies ?? "—"}</Td><Td>{j.companies_researched}</Td><Td>{usd(j.estimated_cost_usd)}</Td><Td>{usd(j.actual_cost_usd)}</Td><Td className="max-w-xs truncate text-xs text-red-600">{j.error}</Td></tr>)}</tbody></Table>
       </CardContent></Card>

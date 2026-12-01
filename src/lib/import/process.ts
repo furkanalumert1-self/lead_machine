@@ -2,9 +2,11 @@
  * Pure row normalization + classification for imports (unit tested), and the DB-backed job handler.
  */
 import { normalizeDomain, normalizeEmail, normalizeLinkedIn, splitName, isFreeMailDomain, employeeRange } from "../normalize";
-import { parseSalutation, parseEmployeeCount, type TargetField } from "./mapping";
+import { parseSalutation, parseEmployeeCount, normalizeEmailStatus, type TargetField } from "./mapping";
+import { fold } from "../text";
 
 export type NormalizedRow = {
+  emailStatus: string | null;
   contact: Record<string, unknown> | null;
   company: Record<string, unknown> | null;
   email: string | null;
@@ -41,7 +43,7 @@ export function normalizeRow(raw: Record<string, string>, mapping: Record<string
 
   const hasPerson = !!(email || linkedin || first || last);
   return {
-    email, domain, linkedin, custom, issues,
+    email, domain, linkedin, custom, issues, emailStatus: normalizeEmailStatus(get("email_status")),
     contact: hasPerson ? {
       first_name: first, last_name: last, full_name: full ?? ([first, last].filter(Boolean).join(" ") || null),
       job_title: get("job_title"), seniority: get("seniority"), department: get("department"), phone: get("phone"),
@@ -60,7 +62,7 @@ export function normalizeRow(raw: Record<string, string>, mapping: Record<string
 export function dedupeKey(r: NormalizedRow): string | null {
   if (r.email) return `e:${r.email}`;
   if (r.linkedin) return `l:${r.linkedin}`;
-  if (r.domain && r.contact?.full_name) return `n:${r.domain}:${String(r.contact.full_name).toLocaleLowerCase("tr")}`;
+  if (r.domain && r.contact?.full_name) return `n:${r.domain}:${fold(String(r.contact.full_name))}`;
   return null;
 }
 

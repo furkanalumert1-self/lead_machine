@@ -40,8 +40,11 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
               <div className="mb-2 flex flex-wrap gap-2">
                 <Button size="sm" name="decision" value="approve">Seçilenleri onayla</Button>
                 <Button size="sm" variant="destructive" name="decision" value="reject">Reddet</Button>
-                <Button size="sm" variant="outline" name="decision" value="research">Ek araştırmaya gönder</Button>
+                <Button size="sm" variant="outline" name="decision" value="reresearch">Yeniden araştır</Button>
+                <Button size="sm" variant="ghost" name="decision" value="exclude_contact">Kişiyi hariç tut</Button>
+                <Button size="sm" variant="ghost" name="decision" value="exclude_company">Firmayı hariç tut</Button>
               </div>
+              <p className="mb-2 text-[11px] text-muted-foreground">Excluded / invalid email kayıtları toplu onayla onaylanamaz. Büyük listelerde Campaign Builder&apos;daki 20 kayıtlık rastgele örnekle kontrol edin.</p>
               <Card><Table><thead><tr><Th><span title="tümünü seç">✓</span></Th><Th>Lead</Th><Th>Skor</Th><Th>Neden</Th></tr></thead>
                 <tbody>{rows.map((r) => {
                   const ct = r.contacts as unknown as { full_name: string; primary_email: string; job_title: string; lead_score: number; segment: string } | null;
@@ -118,7 +121,9 @@ async function Detail({ id }: { id: string }) {
       <form action={reviewDecision} className="flex gap-2"><input type="hidden" name="ids" value={r.id} />
         <Button name="decision" value="approve" disabled={["excluded", "invalid_email"].includes(r.bucket)}>Onayla</Button>
         <Button variant="destructive" name="decision" value="reject">Reddet</Button>
-        <Button variant="outline" name="decision" value="research">Ek araştırma</Button></form>
+        <Button variant="outline" name="decision" value="reresearch">Re-research</Button>
+        <Button variant="ghost" name="decision" value="exclude_contact">Exclude contact</Button>
+        <Button variant="ghost" name="decision" value="exclude_company">Exclude company</Button></form>
     </div>
   );
 }

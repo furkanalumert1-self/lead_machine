@@ -44,7 +44,9 @@ describe("quality control", () => {
     expect(runQc({ ...baseQc, suppressions: [{ level: "email", value: "a@b.com", reason: "unsubscribe", mandatory: true }] }).bucket).toBe("excluded");
   });
   it("unverified emails are not ready by default", () => {
-    expect(runQc({ ...baseQc, emailVerification: "unverified" }).bucket).toBe("invalid_email");
+    expect(runQc({ ...baseQc, emailVerification: "unverified" }).bucket).toBe("low_confidence");
+    expect(runQc({ ...baseQc, emailVerification: "likely_to_engage" }).bucket).toBe("low_confidence");
+    expect(runQc({ ...baseQc, emailVerification: "catch_all" }).bucket).toBe("low_confidence");
     expect(runQc({ ...baseQc, emailVerification: "invalid" }).bucket).toBe("invalid_email");
   });
   it("missing variables or incomplete research => needs_research", () => {

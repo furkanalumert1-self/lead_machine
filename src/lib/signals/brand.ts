@@ -1,5 +1,6 @@
 import type { Doc } from "./util";
 import { stripLegalSuffix } from "../normalize";
+import { fold } from "../text";
 
 /**
  * Brand name = name customers know (not legal title).
@@ -29,12 +30,12 @@ export function detectBrand(doc: Doc, opts: { legalName?: string | null; domain?
   for (const part of title.split(/\s[|\-–—:•]\s|\s[|]\s?|\s?[|]\s/)) push("title_part", part);
 
   const domainStem = opts.domain?.split(".")[0]?.replace(/-/g, " ") ?? null;
-  const legalStem = stripLegalSuffix(opts.legalName)?.toLocaleLowerCase("tr") ?? null;
+  const legalStem = opts.legalName ? fold(stripLegalSuffix(opts.legalName) ?? "") || null : null;
 
   // Score candidates: agreement across sources + resemblance to domain/legal name
   const scores = new Map<string, { value: string; score: number; sources: Set<string> }>();
   for (const c of candidates) {
-    const key = c.value.toLocaleLowerCase("tr").replace(/[^\p{L}\p{N}]/gu, "");
+    const key = fold(c.value).replace(/[^\p{L}\p{N}]/gu, "");
     if (!key || key.length > 40) continue;
     const e = scores.get(key) ?? { value: c.value, score: 0, sources: new Set<string>() };
     e.sources.add(c.source.split(":")[0]);
@@ -74,4 +75,4 @@ function cleanBrand(v: string | undefined | null): string | null {
   return s;
 }
 
-function titleCase(s: string) { return s.charAt(0).toLocaleUpperCase("tr") + s.slice(1).toLocaleLowerCase("tr"); }
+function titleCase(s: string) { return s.charAt(0).toLocaleUpperCase("tr") + fold(s.slice(1)); }

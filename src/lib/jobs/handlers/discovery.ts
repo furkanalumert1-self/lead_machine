@@ -9,7 +9,7 @@ import { checkBudget, recordUsage, COST_ESTIMATES } from "../../costs";
 import { evaluateSuppression, loadSuppressionsFor } from "../../suppression";
 import { enqueue, notify } from "../queue";
 import type { JobHandler } from "../types";
-import { NonRetryable } from "./instantly";
+import { NonRetryable } from "../errors";
 
 export type DiscoveryParams = {
   productId: string;

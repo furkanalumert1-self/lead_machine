@@ -3,6 +3,7 @@
  * Unknown data earns partial credit and is flagged — it is never silently treated as "bad".
  */
 import type { Signal } from "../signals/types";
+import { fold } from "../text";
 
 export type ScoringConfig = {
   weights: { icp_fit: number; buying_signals: number; product_relevance: number; contact_quality: number; research_confidence: number };
@@ -31,7 +32,7 @@ export type ScoreInput = {
 
 type Part = { points: number; max: number; reasons: string[] };
 
-const lc = (s: string | null | undefined) => (s ?? "").toLocaleLowerCase("tr");
+const lc = (s: string | null | undefined) => fold((s ?? ""));
 const anyIncludes = (val: string | null | undefined, list: string[] | undefined) => !!val && !!list?.length && list.some((x) => lc(val).includes(lc(x)) || lc(x).includes(lc(val)));
 
 function sigMap(signals: Signal[]) { return new Map(signals.map((s) => [s.signal_type, s])); }

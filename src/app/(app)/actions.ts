@@ -6,7 +6,9 @@ import { requireSession } from "@/lib/session";
 import { enqueue, audit } from "@/lib/jobs/queue";
 import { env, isConfigured } from "@/lib/env";
 import { InstantlyClient } from "@/lib/integrations/instantly/client";
-import { DEFAULT_SCHEDULES } from "@/lib/jobs/runner";
+import { POLLING_RESOURCES, nextWeekday } from "@/lib/sync/polling";
+import { PROBES, classifyProbe } from "@/lib/jobs/handlers/instantly";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseImportFile } from "@/lib/import/parse";
 import { autoMap, TARGET_FIELDS } from "@/lib/import/mapping";
 import { estimateDiscoveryCost } from "@/lib/costs";
@@ -14,6 +16,7 @@ import { addSuppression, MANDATORY_REASONS, type SuppressionReason } from "@/lib
 import { REPLY_CATEGORIES } from "@/lib/replies/classify";
 import { sampleApprovalRate } from "@/lib/lookalike";
 import { getAdminClient } from "@/lib/supabase/admin";
+import { suppressionFreshnessProblem } from "@/lib/sync/freshness";
 
 const s = (f: FormData, k: string) => { const v = f.get(k); return v == null || v === "" ? null : String(v); };
 const list = (v: string | null) => (v ? v.split(/[,\n]/).map((x) => x.trim()).filter(Boolean) : []);
@@ -31,25 +34,99 @@ export async function signOut() {
 }
 
 // ---------------------------------------------------------------- Instantly
+/** Creates the polling schedules (idempotent). Legacy webhook-era schedule is disabled. */
+async function ensurePollingSchedules(sb: SupabaseClient, ws: string) {
+  for (const r of POLLING_RESOURCES) {
+    const weekly = r.jobType === "audience.weekly";
+    await sb.from("scheduled_jobs").upsert({
+      workspace_id: ws, job_type: r.jobType, interval_minutes: r.defaultMinutes, payload: {},
+      next_run_at: (weekly ? nextWeekday(1, 6) : new Date(Date.now() + Math.min(r.defaultMinutes, 15) * 60_000)).toISOString(),
+    }, { onConflict: "workspace_id,job_type,payload", ignoreDuplicates: true });
+  }
+  await sb.from("scheduled_jobs").update({ enabled: false }).eq("workspace_id", ws).eq("job_type", "instantly.sync_status");
+}
+
+/** Test API Connection: read-only probes of each endpoint the app uses (runs inline, ~6 requests). */
 export async function testInstantly() {
-  const { sb, workspaceId } = await requireSession();
+  const { sb, workspaceId, userId } = await requireSession();
   if (!env.instantlyApiKey) return;
-  let status = "connected", err: string | null = null;
-  try { await new InstantlyClient(env.instantlyApiKey).listCampaigns({ limit: 1 }); } catch (e) { status = "error"; err = String(e).slice(0, 500); }
-  await sb.from("integration_connections").upsert({ workspace_id: workspaceId, provider: "instantly", status, last_error: err, last_checked_at: new Date().toISOString() }, { onConflict: "workspace_id,provider" });
+  const api = new InstantlyClient(env.instantlyApiKey);
+  const rows = [];
+  for (const p of PROBES) {
+    const r = await api.probe(p.endpoint, { method: p.method, body: p.body });
+    const st = classifyProbe(r.status);
+    rows.push({ workspace_id: workspaceId, provider: "instantly", capability: p.capability, endpoint: `${p.method ?? "GET"} /api/v2${p.endpoint}`, status: p.capability.startsWith("webhooks") && st === "available" ? "not_used" : st, http_status: r.status, detail: r.detail.slice(0, 200), checked_at: new Date().toISOString() });
+  }
+  await sb.from("integration_capabilities").upsert(rows, { onConflict: "workspace_id,provider,capability" });
+  const ok = rows[0].status === "available";
+  await sb.from("integration_connections").upsert({ workspace_id: workspaceId, provider: "instantly", status: ok ? "connected" : "error", last_error: ok ? null : `${rows[0].http_status}: ${rows[0].detail}`, last_checked_at: new Date().toISOString() }, { onConflict: "workspace_id,provider" });
+  await sb.from("api_usage").insert({ workspace_id: workspaceId, provider: "instantly", operation: "capabilities", units: api.requestCount, cost_usd: 0 });
+  await audit(sb, workspaceId, "instantly.connection_tested", { actorUserId: userId, actorKind: "user", details: Object.fromEntries(rows.map((r) => [r.capability, r.status])) });
   revalidatePath("/integrations");
 }
 
+/** Start Initial Sync: full history of everything the key can read. */
 export async function startInstantlySync() {
   const { sb, workspaceId, userId } = await requireSession();
   if (!env.instantlyApiKey) throw new Error("INSTANTLY_API_KEY is not set");
-  await enqueue(sb, workspaceId, "instantly.sync_campaigns", { fresh: true, withLeads: true }, { dedupeKey: "campaigns", priority: 20 });
-  await enqueue(sb, workspaceId, "instantly.sync_replies", {}, { dedupeKey: "replies", priority: 80 });
-  for (const d of DEFAULT_SCHEDULES) {
-    await sb.from("scheduled_jobs").upsert({ workspace_id: workspaceId, job_type: d.job_type, interval_minutes: d.interval_minutes, payload: {}, next_run_at: new Date(Date.now() + d.interval_minutes * 60_000).toISOString() }, { onConflict: "workspace_id,job_type,payload", ignoreDuplicates: true });
-  }
-  await audit(sb, workspaceId, "instantly.sync_started", { actorUserId: userId, actorKind: "user" });
+  await ensurePollingSchedules(sb, workspaceId);
+  await enqueue(sb, workspaceId, "instantly.detect_capabilities", { trigger: "initial" }, { dedupeKey: "capabilities", priority: 5 });
+  await enqueue(sb, workspaceId, "instantly.sync_campaigns", { fresh: true, withLeads: true, trigger: "initial" }, { dedupeKey: "campaigns", priority: 20 });
+  await enqueue(sb, workspaceId, "instantly.sync_replies", { full: true, trigger: "initial" }, { dedupeKey: "replies", priority: 40 });
+  await enqueue(sb, workspaceId, "instantly.sync_bounces", { trigger: "initial" }, { dedupeKey: "bounces", priority: 30 });
+  await enqueue(sb, workspaceId, "instantly.sync_metrics", { trigger: "initial" }, { dedupeKey: "metrics", priority: 60 });
+  await audit(sb, workspaceId, "instantly.initial_sync_started", { actorUserId: userId, actorKind: "user" });
   revalidatePath("/integrations"); revalidatePath("/campaigns");
+}
+
+/** Sync Now: one incremental round of every polling resource. */
+export async function syncInstantlyNow() {
+  const { sb, workspaceId } = await requireSession();
+  await ensurePollingSchedules(sb, workspaceId);
+  for (const [t, k] of [["instantly.sync_replies", "replies"], ["instantly.sync_bounces", "bounces"], ["instantly.sync_campaigns", "campaigns"], ["instantly.sync_active_leads", "active_leads"], ["instantly.sync_metrics", "metrics"]] as const) {
+    await enqueue(sb, workspaceId, t, { trigger: "manual" }, { dedupeKey: k, priority: 25 });
+  }
+  revalidatePath("/integrations");
+}
+
+/** Resume Failed Sync: re-queue every checkpoint left in error / in_progress (handlers resume from the stored cursor). */
+export async function resumeFailedSync() {
+  const { sb, workspaceId } = await requireSession();
+  const { data: cps } = await sb.from("sync_checkpoints").select("scope, status").eq("workspace_id", workspaceId).eq("provider", "instantly").in("status", ["error", "in_progress"]);
+  for (const c of cps ?? []) {
+    if (c.scope === "campaigns") await enqueue(sb, workspaceId, "instantly.sync_campaigns", { trigger: "resume" }, { dedupeKey: "campaigns", priority: 20 });
+    else if (c.scope.startsWith("leads:")) {
+      const ext = c.scope.slice(6);
+      const { data: camp } = await sb.from("campaigns").select("id").eq("workspace_id", workspaceId).eq("external_id", ext).maybeSingle();
+      if (camp) await sb.from("sync_checkpoints").update({ status: "in_progress" }).eq("workspace_id", workspaceId).eq("scope", c.scope);
+      if (camp) await enqueue(sb, workspaceId, "instantly.sync_leads", { campaignId: camp.id, externalId: ext, trigger: "resume" }, { dedupeKey: `leads:${ext}`, priority: 30 });
+    } else if (c.scope === "emails:received") await enqueue(sb, workspaceId, "instantly.sync_replies", { trigger: "resume" }, { dedupeKey: "replies", priority: 30 });
+  }
+  await sb.from("jobs").update({ status: "queued", attempts: 0, run_after: new Date().toISOString() }).eq("workspace_id", workspaceId).like("type", "instantly.%").in("status", ["failed", "dead"]);
+  revalidatePath("/integrations");
+}
+
+/** Full Resync: resets cursors (never data) and re-reads everything. */
+export async function fullResync(f: FormData) {
+  const { sb, workspaceId, userId } = await requireSession();
+  if (s(f, "confirm") !== "yes") return;
+  await sb.from("sync_checkpoints").update({ cursor: null, status: "completed" }).eq("workspace_id", workspaceId).eq("provider", "instantly");
+  await enqueue(sb, workspaceId, "instantly.reconcile", { trigger: "full_resync" }, { dedupeKey: "reconcile", priority: 20 });
+  await enqueue(sb, workspaceId, "instantly.sync_replies", { full: true, trigger: "full_resync" }, { dedupeKey: "replies_full", priority: 40 });
+  await audit(sb, workspaceId, "instantly.full_resync", { actorUserId: userId, actorKind: "user" });
+  revalidatePath("/integrations");
+}
+
+/** Pause / resume automatic polling (manual buttons keep working). */
+export async function setAutoSync(f: FormData) {
+  const { sb, workspaceId, userId } = await requireSession();
+  const enabled = s(f, "enabled") === "true";
+  if (enabled) await ensurePollingSchedules(sb, workspaceId);
+  await sb.from("scheduled_jobs").update({ enabled }).eq("workspace_id", workspaceId).like("job_type", "instantly.%").neq("job_type", "instantly.sync_status");
+  const { data: conn } = await sb.from("integration_connections").select("settings").eq("workspace_id", workspaceId).eq("provider", "instantly").maybeSingle();
+  await sb.from("integration_connections").upsert({ workspace_id: workspaceId, provider: "instantly", settings: { ...(conn?.settings ?? {}), auto_sync: enabled } }, { onConflict: "workspace_id,provider" });
+  await audit(sb, workspaceId, enabled ? "instantly.auto_sync_resumed" : "instantly.auto_sync_paused", { actorUserId: userId, actorKind: "user" });
+  revalidatePath("/integrations");
 }
 
 export async function syncCampaignLeads(f: FormData) {
@@ -60,6 +137,7 @@ export async function syncCampaignLeads(f: FormData) {
   revalidatePath(`/campaigns/${id}`);
 }
 
+/** OPTIONAL (WebhookSyncProvider): only if your Instantly plan includes webhooks. Polling works without it. */
 export async function registerInstantlyWebhook() {
   const { sb, workspaceId, userId } = await requireSession();
   if (!env.instantlyApiKey || !env.instantlyWebhookSecret || !env.appUrl) throw new Error("INSTANTLY_API_KEY, INSTANTLY_WEBHOOK_SECRET and APP_URL are required");
@@ -106,10 +184,10 @@ export async function setOpportunityStage(f: FormData) {
   const stage = s(f, "stage")!;
   const contactId = s(f, "contactId");
   const oppId = s(f, "oppId");
-  if (oppId) await sb.from("sales_opportunities").update({ stage, stage_changed_at: new Date().toISOString(), notes: s(f, "notes") }).eq("id", oppId);
+  if (oppId) await sb.from("sales_opportunities").update({ stage, stage_source: "manual", stage_changed_at: new Date().toISOString(), notes: s(f, "notes") }).eq("id", oppId);
   else if (contactId) {
     const { data: c } = await sb.from("contacts").select("company_id").eq("id", contactId).single();
-    await sb.from("sales_opportunities").insert({ workspace_id: workspaceId, contact_id: contactId, company_id: c?.company_id, stage });
+    await sb.from("sales_opportunities").insert({ workspace_id: workspaceId, contact_id: contactId, company_id: c?.company_id, stage, stage_source: "manual" });
   }
   if (stage === "closed_won") {
     const { data: c } = contactId ? await sb.from("contacts").select("company_id").eq("id", contactId).single() : { data: null };
@@ -131,10 +209,17 @@ export async function uploadImport(f: FormData) {
   const { error } = await sb.storage.from("imports").upload(path, buf, { contentType: file.type || "application/octet-stream" });
   if (error) throw new Error(`Upload failed: ${error.message}`);
   const { data: src } = await sb.from("lead_sources").insert({ workspace_id: workspaceId, kind: ext, name: file.name }).select("id").single();
+  const searchId = s(f, "apollo_search_id");
+  const { data: search } = searchId ? await sb.from("apollo_searches").select("id, current_version_id, product_id, icp_version_id").eq("id", searchId).eq("workspace_id", workspaceId).maybeSingle() : { data: null };
   const { data: job } = await sb.from("import_jobs").insert({
     workspace_id: workspaceId, file_name: file.name, file_type: ext, storage_path: path, lead_source_id: src?.id, headers: parsed.headers,
-    column_mapping: autoMap(parsed.headers), status: "mapping", product_id: s(f, "product_id"), created_by: userId, stats: { preview_rows: parsed.rows.slice(0, 5), total_rows: parsed.rows.length },
+    column_mapping: autoMap(parsed.headers), status: "mapping", product_id: s(f, "product_id") ?? search?.product_id ?? null, created_by: userId,
+    stats: { preview_rows: parsed.rows.slice(0, 5), total_rows: parsed.rows.length },
+    lead_source: s(f, "lead_source") ?? (search ? "leadmash" : ext),
+    apollo_search_id: search?.id ?? null, search_version_id: s(f, "search_version_id") ?? search?.current_version_id ?? null,
+    icp_version_id: search?.icp_version_id ?? null, target_campaign_id: s(f, "target_campaign_id"),
   }).select("id").single();
+  if (search) await sb.from("apollo_searches").update({ workflow_status: "csv_imported", last_used_at: new Date().toISOString() }).eq("id", search.id);
   redirect(`/import?job=${job!.id}`);
 }
 
@@ -213,6 +298,29 @@ export async function reviewDecision(f: FormData) {
     await sb.from("review_queue").update({ bucket: "rejected", decided_by: userId, decided_at: new Date().toISOString() }).in("id", ids);
   } else if (decision === "research") {
     await sb.from("review_queue").update({ bucket: "needs_research" }).in("id", ids);
+  } else if (decision === "reresearch") {
+    const { data: rows } = await sb.from("review_queue").select("company_id, product_id").in("id", ids);
+    const byProduct = new Map<string, string[]>();
+    (rows ?? []).forEach((r) => r.company_id && r.product_id && byProduct.set(r.product_id, [...(byProduct.get(r.product_id) ?? []), r.company_id]));
+    for (const [productId, companyIds] of byProduct) {
+      const uniq = [...new Set(companyIds)];
+      for (let i = 0; i < uniq.length; i += 50) await enqueue(sb, workspaceId, "research.websites", { companyIds: uniq.slice(i, i + 50), productId, force: true }, { priority: 50 });
+      await sb.from("companies").update({ research_status: "queued" }).in("id", uniq);
+    }
+    await sb.from("review_queue").update({ bucket: "needs_research" }).in("id", ids);
+  } else if (decision === "exclude_company" || decision === "exclude_contact") {
+    const { data: rows } = await sb.from("review_queue").select("company_id, contacts(primary_email), companies(domain)").in("id", ids);
+    for (const r of rows ?? []) {
+      if (decision === "exclude_company") {
+        const domain = (r.companies as unknown as { domain: string | null } | null)?.domain;
+        if (domain) await addSuppression(sb, workspaceId, { level: "domain", value: domain, reason: "blacklist", source: "review_queue" });
+        else if (r.company_id) await addSuppression(sb, workspaceId, { level: "company", value: r.company_id, reason: "blacklist", source: "review_queue" });
+      } else {
+        const email = (r.contacts as unknown as { primary_email: string | null } | null)?.primary_email;
+        if (email) await addSuppression(sb, workspaceId, { level: "email", value: email, reason: "blacklist", source: "review_queue" });
+      }
+    }
+    await sb.from("review_queue").update({ bucket: "excluded", decided_by: userId, decided_at: new Date().toISOString() }).in("id", ids);
   }
   await audit(sb, workspaceId, `review.${decision}`, { actorUserId: userId, actorKind: "user", details: { count: ids.length } });
   revalidatePath("/review");
@@ -384,7 +492,15 @@ export async function approvePush(f: FormData) {
   const { sb, workspaceId, userId } = await requireSession();
   if (s(f, "confirm")?.trim().toUpperCase() !== "ONAYLIYORUM") throw new Error("Type ONAYLIYORUM to approve");
   const id = s(f, "id")!;
-  await sb.from("campaign_pushes").update({ status: "approved", approved_by: userId, approved_at: new Date().toISOString() }).eq("id", id).eq("status", "pending_approval");
+  const stale = await suppressionFreshnessProblem(sb, workspaceId);
+  if (stale) throw new Error(stale);
+  // adding leads to an ACTIVE campaign can start sending immediately → separate explicit acknowledgement
+  const { data: pc } = await sb.from("campaign_pushes").select("campaigns(status)").eq("id", id).single();
+  const campStatus = (pc?.campaigns as unknown as { status: string } | null)?.status;
+  if (["active", "running_subsequences"].includes(campStatus ?? "") && s(f, "active_ack") !== "on") {
+    throw new Error("Hedef kampanya AKTİF: eklenen leadlere mail gönderimi başlayabilir. Onaylamak için 'aktif kampanya' kutusunu işaretleyin.");
+  }
+  await sb.from("campaign_pushes").update({ status: "approved", approved_by: userId, approved_at: new Date().toISOString(), verify_on_import: s(f, "verify") === "on" }).eq("id", id).eq("status", "pending_approval");
   await enqueue(sb, workspaceId, "push.instantly", { pushId: id }, { dedupeKey: `push:${id}`, priority: 20, maxAttempts: 3 });
   await audit(sb, workspaceId, "push.approved", { actorUserId: userId, actorKind: "user", entityId: id });
   redirect(`/builder?push=${id}`);

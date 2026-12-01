@@ -1,4 +1,5 @@
 import type { Doc } from "./util";
+import { fold } from "../text";
 
 /**
  * Category detection from actual site content (title, meta, headings, nav, product names, body text).
@@ -36,11 +37,11 @@ function count(hay: string, needle: string): number {
 export function detectCategory(doc: Doc) {
   const $ = doc.$;
   const fields = {
-    title: ($("title").first().text() + " " + ($('meta[property="og:title"]').attr("content") ?? "")).toLocaleLowerCase("tr"),
-    meta: (($('meta[name="description"]').attr("content") ?? "") + " " + ($('meta[name="keywords"]').attr("content") ?? "")).toLocaleLowerCase("tr"),
-    h: $("h1, h2, h3").map((_, e) => $(e).text()).get().join(" ").toLocaleLowerCase("tr"),
-    nav: $("nav a, header a, .menu a, [class*=menu] a, [class*=category] a").map((_, e) => $(e).text()).get().join(" ").toLocaleLowerCase("tr"),
-    product: $("[class*=product] [class*=name], [class*=product-title], [itemprop=name]").map((_, e) => $(e).text()).get().join(" ").toLocaleLowerCase("tr"),
+    title: fold(($("title").first().text() + " " + ($('meta[property="og:title"]').attr("content") ?? ""))),
+    meta: fold((($('meta[name="description"]').attr("content") ?? "") + " " + ($('meta[name="keywords"]').attr("content") ?? ""))),
+    h: fold($("h1, h2, h3").map((_, e) => $(e).text()).get().join(" ")),
+    nav: fold($("nav a, header a, .menu a, [class*=menu] a, [class*=category] a").map((_, e) => $(e).text()).get().join(" ")),
+    product: fold($("[class*=product] [class*=name], [class*=product-title], [itemprop=name]").map((_, e) => $(e).text()).get().join(" ")),
     body: doc.textLower.slice(0, 60000),
   };
   const scores: Record<string, number> = {};
@@ -49,7 +50,7 @@ export function detectCategory(doc: Doc) {
     let s = 0;
     for (const word of [...kw.tr, ...kw.en]) {
       for (const [f, w] of Object.entries(FIELD_WEIGHTS)) {
-        const c = Math.min(count(fields[f as keyof typeof fields], word.toLocaleLowerCase("tr")), 5);
+        const c = Math.min(count(fields[f as keyof typeof fields], fold(word)), 5);
         if (c) {
           s += c * w;
           const ev = (evidence[cat] ??= []);

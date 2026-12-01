@@ -34,6 +34,21 @@ begin
   select count(*) into n from public.claim_jobs('w2', 10, null);
   if n <> 0 then raise exception 'job claimed twice'; end if;
   perform set_config('test.wb', wb::text, true);
+
+  -- Apollo URL workflow tables
+  insert into public.apollo_searches(workspace_id, name) values (wa, 'A search'), (wb, 'B search');
+  insert into public.apollo_search_versions(workspace_id, search_id, version, search_type, filters, apollo_url, url_hash)
+    select workspace_id, id, 1, 'people', '{}'::jsonb, 'https://app.apollo.io/#/people?page=1', 'h' from public.apollo_searches;
+  begin
+    insert into public.apollo_search_versions(workspace_id, search_id, version, search_type, filters, apollo_url, url_hash)
+      select workspace_id, id, 1, 'people', '{}'::jsonb, 'x', 'h' from public.apollo_searches where name = 'A search';
+    raise exception 'duplicate search version allowed';
+  exception when unique_violation then null; end;
+  insert into public.audience_recommendations(workspace_id, source, title, filters, apollo_url, fingerprint) values (wa, 'weekly', 'r', '{}', 'u', 'fp1');
+  begin
+    insert into public.audience_recommendations(workspace_id, source, title, filters, apollo_url, fingerprint) values (wa, 'weekly', 'r2', '{}', 'u', 'fp1');
+    raise exception 'duplicate recommendation fingerprint allowed';
+  exception when unique_violation then null; end;
 end $$;
 
 -- RLS: user A sees only own workspace rows
@@ -48,6 +63,10 @@ begin
   if n <> 0 then raise exception 'RLS leak: user A can see workspace B'; end if;
   select count(*) into n from public.companies where domain = 'a-firma.com';
   if n <> 1 then raise exception 'RLS: user A should see exactly 1 own company, saw %', n; end if;
+  select count(*) into n from public.apollo_searches;
+  if n <> 1 then raise exception 'RLS: apollo_searches leak (saw %)', n; end if;
+  select count(*) into n from public.search_performance_metrics;
+  if n <> 1 then raise exception 'RLS: search_performance_metrics view leak (saw %)', n; end if;
   begin
     insert into public.companies(workspace_id, domain) values (current_setting('test.wb')::uuid, 'x.com');
     raise exception 'RLS: insert into foreign workspace allowed';
