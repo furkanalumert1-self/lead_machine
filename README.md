@@ -5,6 +5,8 @@ merkezi lead/firma veritabanı, Apify ile web sitesi araştırması, kanıta day
 A/B/C skorlama, kişiselleştirilmiş gözlem cümleleri (`marka`, `altyapi`, `gozlem_1`, `gozlem_2`),
 inceleme kuyruğu ve onaylı leadlerin Instantly'ye aktarımı.
 
+**Canlı adres:** https://lead-machine-drab.vercel.app (Vercel projesi `lead-machine`; kurulum için USER_GUIDE_TR.md)
+
 > Mock veri yoktur. Bir entegrasyonun anahtarı yoksa arayüz **"Bağlı değil"** gösterir; API'nin
 > sağlamadığı metrikler **"unavailable"** olarak işaretlenir.
 

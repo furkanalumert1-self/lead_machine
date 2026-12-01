@@ -19,22 +19,30 @@ Tüm API anahtarlarını bir anda girmeniz gerekmez — her faz için yalnızca 
 5. **Authentication → URL Configuration**: Site URL olarak Vercel adresinizi girin (1.2'den sonra).
 
 ### 1.2 Vercel (web uygulaması)
-1. https://vercel.com → GitHub ile giriş → **Add New → Project** → `lead_machine` reposunu seçin.
-2. **Environment Variables** bölümüne şunları ekleyin:
+> **Hazır:** Vercel projesi oluşturuldu ve deploy edildi → **https://lead-machine-drab.vercel.app**
+> (proje adı `lead-machine`). Supabase değişkenleri girilene kadar “Kurulum gerekli” sayfası görünür.
+> Şu an production branch'i `claude/epic-fermat-x5qkm3`; kodu `main`'e birleştirirseniz Vercel → Settings → Git
+> bölümünden production branch'i `main` yapın. Her push otomatik yeniden deploy eder.
+>
+> Not: `*-furkanalumert1-selfs-projects.vercel.app` önizleme adresleri Vercel girişi ister (Deployment Protection);
+> Instantly webhook'u ve pg_cron için **lead-machine-drab.vercel.app** adresini kullanın.
+
+Sıfırdan kurmak isterseniz: https://vercel.com → GitHub ile giriş → **Add New → Project** → `lead_machine` reposunu seçin.
+2. Vercel → `lead-machine` projesi → **Settings → Environment Variables** bölümüne şunları ekleyin:
    | Ad | Değer |
    |---|---|
    | `NEXT_PUBLIC_SUPABASE_URL` | 1.1'den |
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | 1.1'den |
    | `SUPABASE_SERVICE_ROLE_KEY` | 1.1'den |
    | `CRON_SECRET` | Uzun rastgele bir metin (ör. bir şifre üreticiden 40 karakter) |
-   | `APP_URL` | Deploy sonrası adresiniz, ör. `https://callypso-xyz.vercel.app` |
-3. **Deploy**. Bittiğinde verilen adresi açın → **Kayıt olun** (e-posta + şifre). E-postadaki doğrulama linkine tıklayın.
+   | `APP_URL` | `https://lead-machine-drab.vercel.app` |
+3. **Deployments → … → Redeploy**. Bittiğinde https://lead-machine-drab.vercel.app adresini açın → **Kayıt olun** (e-posta + şifre). E-postadaki doğrulama linkine tıklayın.
 4. İlk girişte üç ürün (Callypso Engage, OmniExport, GeoAdra) ve zorunlu exclusion listeleri otomatik oluşur.
 
 ### 1.3 Arka plan işleri (senkronizasyon ve araştırmalar için gerekli)
 En kolay yol (ek sunucu gerektirmez): **Supabase pg_cron**
 1. Supabase → **Database → Extensions** → `pg_cron` ve `pg_net`'i etkinleştirin.
-2. `supabase/optional/pg_cron_tick.sql` dosyasındaki `YOUR-APP.vercel.app` ve `YOUR_CRON_SECRET` kısımlarını
+2. `supabase/optional/pg_cron_tick.sql` dosyasındaki `YOUR-APP.vercel.app` (→ `lead-machine-drab.vercel.app`) ve `YOUR_CRON_SECRET` kısımlarını
    kendi değerlerinizle değiştirip SQL Editor'de çalıştırın. Artık işler her dakika işlenir.
 
 Yoğun kullanım için ayrıca bir **worker** çalıştırın (Railway veya Render):
