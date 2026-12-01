@@ -177,3 +177,18 @@ describe("audience generation", () => {
     expect(r.note).toContain("AI Lookalike");
   });
 });
+
+describe("docs/apollo-url-rules.md examples", () => {
+  it("every example URL round-trips through parser + generator unchanged and is valid", async () => {
+    const fs = await import("node:fs");
+    const md = fs.readFileSync("docs/apollo-url-rules.md", "utf8");
+    const urls = [...md.matchAll(/```\n(https:\/\/app\.apollo\.io\/[^\n]+)\n```/g)].map((m) => m[1]);
+    expect(urls.length).toBeGreaterThanOrEqual(3);
+    for (const u of urls) {
+      assertValidApolloUrl(u);
+      const { filters, unknownParams } = parseApolloUrl(u);
+      expect(unknownParams).toEqual([]);
+      expect(buildApolloUrl(filters)).toBe(u);
+    }
+  });
+});

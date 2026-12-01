@@ -1,6 +1,6 @@
 # Database schema
 
-Source of truth: `supabase/migrations/20261201000001_core_schema.sql` (verified with `npm run db:verify`).
+Source of truth: `supabase/migrations/*.sql` (core schema + `20261202000001_apollo_urls_polling.sql`, additive; verified with `npm run db:verify`).
 Every business table has `workspace_id` + an RLS policy `is_workspace_member(workspace_id)`.
 
 ## Tenancy & users
@@ -73,3 +73,26 @@ Every business table has `workspace_id` + an RLS policy `is_workspace_member(wor
 
 ## Storage buckets
 `imports` and `snapshots` (private). Object paths start with the workspace id; storage policies check membership.
+
+## Architecture update (Apollo URL Builder, LeadMash, Instantly polling) — migration `20261202000001`
+Additive only; no table/column was dropped. Requested tables were mapped to existing ones where they had the same purpose:
+
+| Requested | Implemented as |
+|---|---|
+| `apollo_searches` | **new** — name, product, ICP version, origin (manual / ai_guided / campaign_based / reference_companies / recommendation), source campaigns, reference companies, target lead count, current version, workflow status, status |
+| `apollo_search_versions` | **new** — version, search_type, validated filter JSON, Apollo URL + hash, per-filter explanation, change summary, parent version, **user-entered Apollo result count**, post-import filters. Unique `(search_id, version)` |
+| `audience_recommendations` | **new** — source (campaign_analysis / weekly / pool_replenishment / …), rationale, evidence, filters, URL, unique `fingerprint` (no duplicate suggestions), status |
+| `search_campaign_links` | **new** — search ↔ campaign (`source` = generated from, `fed` = leads pushed into) |
+| `search_filter_presets` | **new** — editable presets per product/sub-sector (code defaults in `src/lib/apollo/presets.ts`) |
+| `search_performance_metrics` | **view** (security_invoker, RLS-aware): Apollo count → imported → unique → qualified → campaign-ready → contacted → positive → meetings → won |
+| `lead_import_batches` | existing **`import_jobs`** + new columns `apollo_search_id`, `search_version_id`, `icp_version_id`, `target_campaign_id`, `lead_source` |
+| `audience_generation_jobs`, `sync_jobs` | existing durable **`jobs`** queue (`audience.weekly`, `pool.monitor`, `icp.daily`, `instantly.*`) |
+| `sync_logs` | existing `job_logs` + **new `sync_runs`** (per-run processed/created/updated, request_count, rate_limited_count, trigger, error) |
+| `sync_checkpoints` | extended: `resource_type`, `campaign_id`, `last_successful_sync`, `last_attempted_sync`, `last_processed_id`, `last_updated_timestamp`, `next_sync_at`, `retry_count` (+ existing cursor/status/error/items) |
+| `integration_capabilities` | **new** — per endpoint: available / forbidden / payment_required / unauthorized / not_found / not_used, HTTP status, checked_at |
+| `integration_settings` | existing `integration_connections.settings` (e.g. `auto_sync`) + `scheduled_jobs` (intervals) |
+
+Other new columns: `contacts.source_import_job_id`, `contacts.source_search_id` (first-touch attribution), `contacts.score_manual`;
+`replies.ai_category`, `replies.ai_confidence`, `replies.provider_interest_status` (AI and Instantly values kept separately);
+`sales_opportunities.stage_source` (manual stages are never changed by automation); `campaign_pushes.verify_on_import`;
+`automation_rules.kind` now also allows `weekly_audience`. All new tables have workspace RLS policies.

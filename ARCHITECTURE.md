@@ -1,5 +1,46 @@
 # Architecture
 
+> **Update (Apollo URL Builder + LeadMash + Instantly polling).** Lead discovery no longer depends on the Apollo API and
+> Instantly no longer depends on webhooks. Active providers: `PollingSyncProvider` (Instantly API V2) and the
+> deterministic Apollo URL generator. Apollo/Prospeo API adapters and the webhook route remain in the code as
+> **optional** modules that are disabled when their keys are absent.
+
+## End-to-end flow (current)
+
+```
+Instantly API V2 ──poll (5/15/30 min, 24 h)──► campaigns, sequences, leads(+custom vars), replies, bounces, analytics
+        │                                                           │
+        │                                     outcome analysis (rate + denominator, small-sample aware)
+        │                                                           ▼
+        │        Audience Recommendations (weekly / pool monitor / campaign / reference companies)
+        │                                                           ▼
+        │        Apollo URL Builder (AI → structured filters → Zod → deterministic URL; TR/global rules; versions)
+        │                                                           ▼
+        │        [manual] open in Apollo → enter result count → paste URL into LeadMash → download CSV/XLSX
+        │                                                           ▼
+        │        LeadMash import (linked to search/version) → normalize → dedupe → Instantly-history check → suppression
+        │                                                           ▼
+        │        Apify research → signals → brand/category → score A/B/C → personalization → QC → Review Queue
+        │                                                           ▼
+        └──────◄ approved push (fresh-suppression gate, active-campaign acknowledgement, idempotent /leads/add; never activates)
+```
+
+| Module | Path |
+|---|---|
+| Sync providers, polling resources, overlap window, staleness | `src/lib/sync/polling.ts`, `src/lib/sync/freshness.ts` |
+| Instantly polling handlers (capabilities, campaigns, leads, replies, bounces, analytics, reconcile) | `src/lib/jobs/handlers/instantly.ts` |
+| Apollo filter schema, URL generator/parser/validator | `src/lib/apollo/schema.ts`, `src/lib/apollo/url.ts` |
+| Market rules (Türkiye 6 rules, global), product presets, expand/narrow, suitability | `src/lib/apollo/presets.ts` |
+| AI-guided / campaign-based / reference-company suggestions | `src/lib/apollo/suggest.ts` |
+| Saved searches, versions, recommendations, funnel, workflow status | `src/lib/apollo/recommendations.ts`, `funnel.ts`, `workflow.ts` |
+| Weekly audiences, pool monitor, daily ICP | `src/lib/jobs/handlers/audience.ts` |
+| Bilingual case folding (fixes Turkish-locale "I"→"ı" bug) | `src/lib/text.ts` |
+
+Background execution: Supabase **pg_cron** calls `/api/cron/tick` every minute (free; works on Vercel Hobby), the
+tick enqueues due schedules and drains the queue for ~50 s; heavy workloads can add the standalone worker.
+
+---
+
 ## Overview
 
 ```

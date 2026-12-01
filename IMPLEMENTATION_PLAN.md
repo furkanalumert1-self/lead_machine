@@ -1,5 +1,78 @@
 # Implementation Plan & Status
 
+## Architecture update — Apollo URL Builder, LeadMash workflow, Instantly API polling (2026-12-02)
+
+Durum: ✅ kod + otomatik test · 🟡 kod hazır, gerçek hesap/anahtar ile uçtan uca doğrulama bekliyor · ⬜ yapılmadı
+
+**Ortam kısıtı:** Bu oturumda Supabase projesi ve Instantly/Apify anahtarları yoktu (Vercel'de env değişkeni tanımlı değil).
+Bu yüzden gerçek API'ye karşı uçtan uca test yapılamadı; bu maddeler 🟡 olarak işaretlidir, başarılı sayılmamıştır.
+Yapılan testler: 101 birim/entegrasyon testi (mock Instantly HTTP sunucusu dahil) + gerçek PostgreSQL 16 üzerinde
+migration/RLS/kuyruk testleri (`npm run db:verify`) + production build.
+
+### Phase 1 — Architecture review ✅
+- Apollo API bağımlılıkları: `discovery.run`, `lookalike.run`, `ApolloProvider` → **opsiyonel** (anahtar yoksa UI'da devre dışı; Discovery History altında).
+- Webhook bağımlılıkları: `/api/webhooks/instantly`, "Webhook kaydet" → **opsiyonel** (`WebhookSyncProvider`, Integrations → Gelişmiş).
+- Mevcut tüm modüller korundu; migration yalnızca ekleme yapar.
+
+### Phase 2 — Instantly API polling
+| Özellik | Durum |
+|---|---|
+| Bağlantı testi + yetenek (capability) tespiti, 401/402/403 ayrımı | ✅ mock API ile / 🟡 gerçek |
+| Historical sync (cursor, checkpoint, resume, idempotent upsert, deleted_remotely) | 🟡 |
+| Incremental: yanıtlar (30 dk örtüşme), bounce/unsubscribe, aktif leadler (değişmeyen atlanır), analytics | ✅ mantık / 🟡 gerçek |
+| Rate limit: Retry-After, backoff + jitter, istek/429 sayımı, job dedupe + SKIP LOCKED | ✅ |
+| Sync History (`sync_runs`), Integrations ekranı (aralıklar, pause/resume, resume failed, full resync) | 🟡 |
+| Suppression tazelik kapısı (60 dk) aktarım öncesi | ✅ mantık |
+
+### Phase 3 — Apollo URL Builder ✅
+Deterministik üretici + parser + validator, Zod şeması, Türkiye 6 kural, global şablon, encoding, people/company ayrımı,
+AI guided (LLM yoksa kural tabanlı), manuel, kampanya bazlı, referans firma modları, kaydetme + versiyon geçmişi,
+genişletme/daraltma (kullanıcının girdiği sonuç sayısıyla). Regression: TR/NL/DE/UK/US + `docs/apollo-url-rules.md` örnekleri.
+
+### Phase 4 — Campaign intelligence 🟡
+Kampanya detayında Generate New Audience / Generate Apollo URL / Export Leads / View Positive Replies, "New Audience
+Recommendations" sekmesi, oran + payda + küçük örneklem kuralı (✅ testli), ICP önerileri onaysız aktif olmaz.
+
+### Phase 5 — LeadMash import ✅ mantık / 🟡 UI
+Aramaya bağlı veya bağımsız CSV/XLSX, Apollo export başlıkları otomatik eşleme (testli), Email Status korunur,
+Instantly geçmişiyle karşılaştırma, exclusion/suppression, first-touch arama atfı, import özeti.
+
+### Phase 6 — Research & personalization ✅ (önceki sürüm) + düzeltme
+İngilizce büyük "I" harfinin Türkçe locale ile "ı" olması hatası düzeltildi (import eşleme, kategori, yanıt sınıflandırma).
+
+### Phase 7 — Continuous automation 🟡
+Haftalık öneriler (pazartesi), lead havuzu izleme (varsayılan 200), günlük ICP, bildirimler, tekrar öneri engeli (fingerprint).
+
+### Phase 8 — Testing & deployment
+✅ 101 test, lint, typecheck, build, db:verify · Vercel'e deploy (GitHub push ile otomatik).
+
+## Acceptance criteria (Bölüm 52)
+
+| # | Kriter | Durum |
+|---|---|---|
+| 1 | Yalnızca Instantly API key ile bağlantı | ✅ kod (mock) / 🟡 gerçek anahtar |
+| 2–4 | Webhook'suz arşiv, leadler + custom variables, sekanslar | 🟡 gerçek anahtar gerekli |
+| 5 | Yeni yanıtların otomatik tespiti | ✅ mantık / 🟡 |
+| 6–7 | Yeni kampanyalar otomatik arşive, performans güncelleme | 🟡 |
+| 8 | Duplicate oluşmuyor | ✅ (unique kısıtlar db:verify + idempotent upsert) |
+| 9 | API limitleri kontrollü | ✅ (mock 429 testi) |
+| 10 | Kaldığı yerden devam | ✅ mantık (checkpoint) / 🟡 |
+| 11 | Bilgisayar kapalıyken çalışma | 🟡 pg_cron kurulumu kullanıcıda |
+| 12–21 | Apollo URL: anahtarsız, AI, manuel, TR/global, encoding, people/company, kayıt, versiyon, genişlet/daralt | ✅ |
+| 22 | Geçmiş kampanyalardan Apollo URL | ✅ mantık / 🟡 gerçek veri |
+| 23–25 | LeadMash CSV ↔ arama, bağımsız dosya, Instantly geçmişiyle duplicate | ✅ mantık / 🟡 |
+| 26–28 | Apify otomatik araştırma, sinyaller, marka/kategori | ✅ mantık / 🟡 `APIFY_TOKEN` |
+| 29–31 | A/B/C, kişiselleştirme, Review Queue onayı | ✅ mantık / 🟡 |
+| 32 | Instantly'ye aktarım | 🟡 |
+| 33–35 | Düzenli öneriler, otomatik URL'ler, havuz bildirimi | ✅ mantık / 🟡 |
+| 36 | Alınmamış lead gösterilmiyor | ✅ (öneriler yalnızca URL; lead sadece import ile) |
+| 37 | Onaysız mail gönderimi yok | ✅ (`/activate` hiç çağrılmaz; aktif kampanyaya ekleme ek onay ister) |
+| 38 | Yetki eksikleri açıkça görünür | ✅ (capability tablosu, "unavailable") |
+
+---
+
+## Önceki sürüm (ilk inşa)
+
 Durum anahtarı: ✅ kod + otomatik test · 🟡 kod hazır, gerçek API anahtarıyla uçtan uca doğrulama bekliyor · ⬜ yapılmadı
 
 > Bu ortamda Supabase projesi ve sağlayıcı API anahtarları olmadığı için gerçek hesaplara karşı uçtan uca test
