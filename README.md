@@ -1,36 +1,48 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Callypso Lead Intelligence
 
-## Getting Started
+Gerçek verilerle çalışan B2B müşteri kazanım ve satış istihbaratı platformu: Instantly kampanya arşivi,
+merkezi lead/firma veritabanı, Apify ile web sitesi araştırması, kanıta dayalı sinyal çıkarma,
+A/B/C skorlama, kişiselleştirilmiş gözlem cümleleri (`marka`, `altyapi`, `gozlem_1`, `gozlem_2`),
+inceleme kuyruğu ve onaylı leadlerin Instantly'ye aktarımı.
 
-First, run the development server:
+> Mock veri yoktur. Bir entegrasyonun anahtarı yoksa arayüz **"Bağlı değil"** gösterir; API'nin
+> sağlamadığı metrikler **"unavailable"** olarak işaretlenir.
+
+## Hızlı başlangıç
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # değerleri doldurun (USER_GUIDE_TR.md)
+npm run dev                  # http://localhost:3000
+npm run worker               # ayrı terminalde: arka plan işleri
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Supabase migration'ı: `supabase/migrations/20261201000001_core_schema.sql` dosyasını Supabase SQL
+Editor'de çalıştırın (veya `supabase db push`).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Komutlar
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Komut | Açıklama |
+|---|---|
+| `npm run dev` | Geliştirme sunucusu |
+| `npm run build` / `npm start` | Production build |
+| `npm run worker` | Arka plan worker'ı (iş kuyruğu + zamanlayıcı) |
+| `npm test` | Birim testleri (sinyal motoru, kişiselleştirme, skor, QC, import, Instantly mapper, SSRF) |
+| `npm run typecheck` / `npm run lint` | Tip ve lint kontrolü |
+| `npm run db:verify` | Migration + RLS + iş kuyruğu testleri (boş bir Postgres'e, `DATABASE_URL` ile) |
 
-## Learn More
+## Dokümanlar
 
-To learn more about Next.js, take a look at the following resources:
+- [USER_GUIDE_TR.md](USER_GUIDE_TR.md) — kurulum, API anahtarları, kullanım (adım adım, Türkçe)
+- [ARCHITECTURE.md](ARCHITECTURE.md) — mimari, veri akışı, güvenlik
+- [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) — tablolar ve ilişkiler
+- [API_INTEGRATIONS.md](API_INTEGRATIONS.md) — kullanılan endpoint'ler, doğrulanmış/doğrulanmamış noktalar
+- [AUTOMATION_GUIDE.md](AUTOMATION_GUIDE.md) — worker, cron, zamanlanmış keşif, bütçe
+- [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) — fazlar, durum, kabul kriterleri
+- `.claude/skills/` — Claude Code ile manuel operasyonlar için 12 skill
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Teknoloji
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Next.js 15 (App Router) · TypeScript · Tailwind CSS v4 (shadcn tarzı bileşenler) · Supabase (Postgres, Auth,
+Storage, RLS) · Postgres tabanlı kalıcı iş kuyruğu + Node worker · Apify · Instantly API V2 · Apollo · Prospeo ·
+LLM soyutlaması (Anthropic/OpenAI) · Vercel · GitHub Actions.
