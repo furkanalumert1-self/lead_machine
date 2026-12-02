@@ -1,3 +1,5 @@
+import Form from "next/form";
+import Link from "next/link";
 import { requireSession } from "@/lib/session";
 import { PageHeader, Card, CardHeader, CardTitle, CardContent, Table, Th, Td, StatusBadge, Button, Select, Tabs } from "@/components/ui";
 import { fmtDate } from "@/lib/utils";
@@ -24,9 +26,9 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ t
     const { data } = await q;
     return (
       <Card><CardContent className="p-3">
-        <form className="mb-2 flex gap-2"><Select name="status" defaultValue={status ?? ""}><option value="">Tüm durumlar</option>{["queued", "running", "succeeded", "failed", "dead", "cancelled"].map((s) => <option key={s}>{s}</option>)}</Select><Button size="sm" variant="outline">Filtrele</Button></form>
+        <Form action="/jobs" className="mb-2 flex gap-2"><Select name="status" defaultValue={status ?? ""}><option value="">Tüm durumlar</option>{["queued", "running", "succeeded", "failed", "dead", "cancelled"].map((s) => <option key={s}>{s}</option>)}</Select><Button size="sm" variant="outline">Filtrele</Button></Form>
         <Table><thead><tr><Th>Tür</Th><Th>Durum</Th><Th>Deneme</Th><Th>Oluşturma</Th><Th>Çalışma zamanı</Th><Th>Bitiş</Th><Th>Hata / sonuç</Th><Th></Th></tr></thead><tbody>{(data ?? []).map((j) => (
-          <tr key={j.id}><Td className="font-mono text-xs"><a className="hover:underline" href={`/jobs?tab=logs&job=${j.id}`}>{j.type}</a></Td><Td><StatusBadge status={j.status} /></Td><Td>{j.attempts}/{j.max_attempts}</Td><Td className="text-xs">{fmtDate(j.created_at)}</Td><Td className="text-xs">{fmtDate(j.run_after)}</Td><Td className="text-xs">{fmtDate(j.finished_at)}</Td>
+          <tr key={j.id}><Td className="font-mono text-xs"><Link className="hover:underline" href={`/jobs?tab=logs&job=${j.id}`}>{j.type}</Link></Td><Td><StatusBadge status={j.status} /></Td><Td>{j.attempts}/{j.max_attempts}</Td><Td className="text-xs">{fmtDate(j.created_at)}</Td><Td className="text-xs">{fmtDate(j.run_after)}</Td><Td className="text-xs">{fmtDate(j.finished_at)}</Td>
             <Td className="max-w-md truncate text-xs" title={j.last_error ?? JSON.stringify(j.result)}>{j.last_error ? <span className="text-red-600">{j.last_error}</span> : JSON.stringify(j.result ?? "")}</Td>
             <Td>{["failed", "dead", "cancelled"].includes(j.status) && <form action={retryJob}><input type="hidden" name="id" value={j.id} /><Button size="sm" variant="ghost">Tekrar dene</Button></form>}
               {j.status === "queued" && <form action={cancelJob}><input type="hidden" name="id" value={j.id} /><Button size="sm" variant="ghost">İptal</Button></form>}</Td></tr>))}</tbody></Table>

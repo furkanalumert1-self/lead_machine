@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { requireSession } from "@/lib/session";
 import { PageHeader, Card, Table, Th, Td, Badge, Button, Empty, Select } from "@/components/ui";
@@ -18,8 +19,8 @@ export default async function SavedSearches({ searchParams }: { searchParams: Pr
   return (
     <div>
       <PageHeader title="Saved Searches" description="Kaydedilen tüm Apollo URL'leri, versiyonları ve her aramanın lead → kampanya → toplantı dönüşümü." actions={<Link href="/apollo"><Button size="sm">+ Yeni arama</Button></Link>} />
-      <form className="mb-3 flex gap-2"><Select name="product" defaultValue={sp.product ?? ""}><option value="">Tüm ürünler</option>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
-        <Select name="status" defaultValue={sp.status ?? "active"}><option value="active">Aktif</option><option value="archived">Arşiv</option></Select><Button size="sm" variant="outline">Filtrele</Button></form>
+      <Form action="/searches" className="mb-3 flex gap-2"><Select name="product" defaultValue={sp.product ?? ""}><option value="">Tüm ürünler</option>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
+        <Select name="status" defaultValue={sp.status ?? "active"}><option value="active">Aktif</option><option value="archived">Arşiv</option></Select><Button size="sm" variant="outline">Filtrele</Button></Form>
       {!data?.length ? <Empty>Henüz kayıtlı arama yok. Apollo URL Builder&apos;dan oluşturun.</Empty> : (
         <Card><Table><thead><tr><Th>Arama</Th><Th>Ürün</Th><Th>Versiyon</Th><Th>Apollo sonuç</Th><Th>Import</Th><Th>Tekil</Th><Th>Nitelikli</Th><Th>Hazır</Th><Th>Olumlu</Th><Th>Toplantı</Th><Th>Son kullanım</Th></tr></thead>
           <tbody>{data.map((s) => {

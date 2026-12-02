@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireSession } from "@/lib/session";
 import { PageHeader, Card, CardHeader, CardTitle, CardContent, Button, Select, Label, Table, Th, Td, StatusBadge, Stat, Notice } from "@/components/ui";
 import { TARGET_FIELDS } from "@/lib/import/mapping";
@@ -62,7 +63,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
         </CardContent></Card>
       )}
       <Card><CardHeader><CardTitle>Geçmiş içe aktarımlar</CardTitle></CardHeader><CardContent>
-        <Table><thead><tr><Th>Dosya</Th><Th>Durum</Th><Th>Satır</Th><Th>Tarih</Th></tr></thead><tbody>{(history ?? []).map((h) => <tr key={h.id}><Td><a className="hover:underline" href={`/import?job=${h.id}`}>{h.file_name}</a></Td><Td><StatusBadge status={h.status} /></Td><Td>{String((h.stats as Record<string, unknown>)?.total_rows ?? "—")}</Td><Td className="text-xs">{fmtDate(h.created_at)}</Td></tr>)}</tbody></Table>
+        <Table><thead><tr><Th>Dosya</Th><Th>Durum</Th><Th>Satır</Th><Th>Tarih</Th></tr></thead><tbody>{(history ?? []).map((h) => <tr key={h.id}><Td><Link className="hover:underline" href={`/import?job=${h.id}`}>{h.file_name}</Link></Td><Td><StatusBadge status={h.status} /></Td><Td>{String((h.stats as Record<string, unknown>)?.total_rows ?? "—")}</Td><Td className="text-xs">{fmtDate(h.created_at)}</Td></tr>)}</tbody></Table>
       </CardContent></Card>
     </div>
   );

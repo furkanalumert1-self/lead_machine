@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { requireSession } from "@/lib/session";
 import { PageHeader, Card, CardContent, Input, Select, Button, Table, Th, Td, StatusBadge, Empty } from "@/components/ui";
@@ -20,14 +21,14 @@ export default async function Leads({ searchParams }: { searchParams: Promise<Re
   return (
     <div>
       <PageHeader title="Lead Database" description={`${count ?? 0} kişi. Aynı kişi birden fazla kampanyada olabilir; üyelikler ayrı tutulur.`} />
-      <Card className="mb-4"><CardContent className="p-3"><form className="flex flex-wrap gap-2">
+      <Card className="mb-4"><CardContent className="p-3"><Form action="/leads" className="flex flex-wrap gap-2">
         <Input name="q" placeholder="E-posta, isim, pozisyon" defaultValue={sp.q} className="max-w-xs" />
         <Select name="segment" defaultValue={sp.segment ?? ""}><option value="">Segment</option><option>A</option><option>B</option><option>C</option></Select>
         <Select name="source" defaultValue={sp.source ?? ""}><option value="">Kaynak</option>{["instantly", "csv", "xlsx", "apollo", "prospeo", "manual"].map((s) => <option key={s}>{s}</option>)}</Select>
         <Select name="research" defaultValue={sp.research ?? ""}><option value="">Araştırma</option>{["pending", "queued", "completed", "incomplete", "failed"].map((s) => <option key={s}>{s}</option>)}</Select>
         <Select name="reply" defaultValue={sp.reply ?? ""}><option value="">Yanıt</option><option value="none">yok</option><option value="replied">yanıtladı</option></Select>
         <Button>Filtrele</Button>
-      </form></CardContent></Card>
+      </Form></CardContent></Card>
       {!data?.length ? <Empty>Kayıt yok.</Empty> : (
         <Card><Table><thead><tr><Th>Kişi</Th><Th>E-posta</Th><Th>Firma</Th><Th>Skor</Th><Th>Araştırma</Th><Th>Kişiselleştirme</Th><Th>Yanıt</Th><Th>Son temas</Th><Th>Kaynak</Th></tr></thead>
           <tbody>{data.map((c) => { const co = c.companies as unknown as { id: string; legal_name: string; brand_name: string; domain: string; country: string; category: string; industry: string } | null; return (

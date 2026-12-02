@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireSession } from "@/lib/session";
 import { isConfigured } from "@/lib/env";
 import { PageHeader, Card, CardHeader, CardTitle, CardContent, Button, Select, Label, Table, Th, Td, StatusBadge, Notice, Badge } from "@/components/ui";
@@ -50,7 +51,7 @@ export default async function Lookalike({ searchParams }: { searchParams: Promis
           {rate.canScale && <p className="mt-3 text-sm">Örnek doğrulandı. Lead Discovery sayfasından aynı kriterlerle geniş araştırma başlatabilirsiniz.</p>}
         </CardContent></Card>
       )}
-      <Card><CardHeader><CardTitle>Geçmiş aramalar</CardTitle></CardHeader><CardContent>{(history ?? []).map((h) => <div key={h.id} className="text-sm"><a className="hover:underline" href={`/lookalike?id=${h.id}`}>{new Date(h.created_at).toLocaleString("tr-TR")}</a> <StatusBadge status={h.status} /> {h.approval_rate != null && `${Math.round(Number(h.approval_rate) * 100)}%`}</div>)}</CardContent></Card>
+      <Card><CardHeader><CardTitle>Geçmiş aramalar</CardTitle></CardHeader><CardContent>{(history ?? []).map((h) => <div key={h.id} className="text-sm"><Link className="hover:underline" href={`/lookalike?id=${h.id}`}>{new Date(h.created_at).toLocaleString("tr-TR")}</Link> <StatusBadge status={h.status} /> {h.approval_rate != null && `${Math.round(Number(h.approval_rate) * 100)}%`}</div>)}</CardContent></Card>
     </div>
   );
 }

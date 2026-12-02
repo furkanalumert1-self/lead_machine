@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { requireSession } from "@/lib/session";
 import { PageHeader, Card, CardContent, Input, Select, Button, Table, Th, Td, StatusBadge, Empty, Badge } from "@/components/ui";
@@ -32,7 +33,7 @@ export default async function CampaignArchive({ searchParams }: { searchParams: 
     <div>
       <PageHeader title="Campaign Archive" description="Instantly'deki tüm kampanyaların bağımsız arşivi. Instantly'de silinenler yerelde silinmez, 'deleted_remotely' olarak işaretlenir." />
       <Card className="mb-4"><CardContent className="p-3">
-        <form className="grid grid-cols-2 gap-2 md:grid-cols-6">
+        <Form action="/campaigns" className="grid grid-cols-2 gap-2 md:grid-cols-6">
           <Input name="q" placeholder="Kampanya adı" defaultValue={sp.q} />
           <Select name="product" defaultValue={sp.product ?? ""}><option value="">Ürün (tümü)</option>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
           <Select name="status" defaultValue={sp.status ?? ""}><option value="">Durum (tümü)</option>{["active", "paused", "completed", "draft", "running_subsequences", "deleted_remotely"].map((s) => <option key={s}>{s}</option>)}</Select>
@@ -43,10 +44,10 @@ export default async function CampaignArchive({ searchParams }: { searchParams: 
           <Input name="min_prr" placeholder="Min olumlu yanıt %" defaultValue={sp.min_prr} />
           <Input name="max_br" placeholder="Maks bounce %" defaultValue={sp.max_br} />
           <Button>Filtrele</Button>
-        </form>
+        </Form>
       </CardContent></Card>
       {!enriched.length ? <Empty>Kampanya yok. Entegrasyon Ayarları&apos;ndan Instantly senkronizasyonunu başlatın.</Empty> : (
-        <form action="/campaigns/compare">
+        <Form action="/campaigns/compare">
           <div className="mb-2 flex justify-end"><Button size="sm" variant="outline">Seçilenleri karşılaştır</Button></div>
           <Card><Table>
             <thead><tr><Th></Th><Th>Kampanya</Th><Th>Durum</Th><Th>Ürün</Th><Th>Lead</Th><Th>Contacted</Th><Th>Yanıt %</Th><Th>Olumlu %</Th><Th>Bounce %</Th><Th>Oluşturma</Th><Th>Son senk.</Th></tr></thead>
@@ -63,7 +64,7 @@ export default async function CampaignArchive({ searchParams }: { searchParams: 
                 <Td className="text-xs"><StatusBadge status={r.sync_status} /><div>{fmtDate(r.last_synced_at)}</div>{r.sync_error && <div className="max-w-48 truncate text-red-600" title={r.sync_error}>{r.sync_error}</div>}</Td>
               </tr>))}</tbody>
           </Table></Card>
-        </form>
+        </Form>
       )}
     </div>
   );

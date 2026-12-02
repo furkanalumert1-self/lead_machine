@@ -1,3 +1,4 @@
+import Form from "next/form";
 import { requireSession } from "@/lib/session";
 import { PageHeader, Card, CardHeader, CardTitle, CardContent, Table, Th, Td, Select, Button, Badge, Notice, Input } from "@/components/ui";
 import { loadOutcomeRows } from "@/lib/outcomes";
@@ -24,11 +25,11 @@ export default async function Analytics({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-4">
       <PageHeader title="Analytics" description="Gerçek verilerden kırılımlar. Korelasyon ≠ nedensellik. Geçmiş kampanyalar için sonradan yapılan araştırma, kampanya anındaki durum olarak kabul edilmez." />
-      <Card><CardContent className="p-3"><form className="flex flex-wrap gap-2">
+      <Card><CardContent className="p-3"><Form action="/analytics" className="flex flex-wrap gap-2">
         <Select name="dim" defaultValue={dim}>{DIMS.map((d) => <option key={d}>{d}</option>)}</Select>
         <Select name="product" defaultValue={sp.product ?? ""}><option value="">Tüm ürünler</option>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
         <Input type="date" name="from" defaultValue={sp.from} className="w-40" /><Input type="date" name="to" defaultValue={sp.to} className="w-40" />
-        <Button size="sm">Uygula</Button></form></CardContent></Card>
+        <Button size="sm">Uygula</Button></Form></CardContent></Card>
       <Card><CardHeader><CardTitle>Kırılım: {dim} ({rows.filter((r) => r.contacted).length} contacted lead)</CardTitle></CardHeader><CardContent>
         {!table.length ? <Notice tone="blue">Veri yok.</Notice> : <Table><thead><tr><Th>{dim}</Th><Th>n</Th><Th>Yanıt %</Th><Th>Olumlu %</Th><Th>Toplantı %</Th><Th>Bounce %</Th><Th>Kazanılan</Th></tr></thead>
           <tbody>{table.slice(0, 50).map((r) => <tr key={r.key}><Td className="max-w-xs truncate">{r.key}{r.small_sample && <Badge tone="amber" className="ml-1">n&lt;{MIN_SAMPLE}</Badge>}</Td><Td>{r.n}</Td><Td>{r.reply_rate ?? "—"}</Td><Td>{r.positive_rate ?? "—"}</Td><Td>{r.meeting_rate ?? "—"}</Td><Td>{r.bounce_rate ?? "—"}</Td><Td>{r.wins}</Td></tr>)}</tbody></Table>}

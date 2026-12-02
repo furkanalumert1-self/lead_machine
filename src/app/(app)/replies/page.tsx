@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { requireSession } from "@/lib/session";
 import { PageHeader, Card, CardHeader, CardTitle, CardContent, Tabs, Table, Th, Td, Badge, Button, Select, Notice, Stat } from "@/components/ui";
@@ -36,7 +37,7 @@ async function ReplyList({ auto, cat, page, campaign, positive }: { auto: boolea
   const { data } = await q;
   return (
     <div className="space-y-3">
-      <form className="flex gap-2"><input type="hidden" name="tab" value={auto ? "auto" : "human"} /><Select name="cat" defaultValue={cat ?? ""}><option value="">Tüm kategoriler</option>{REPLY_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</Select><Button size="sm" variant="outline">Filtrele</Button></form>
+      <Form action="/replies" className="flex gap-2"><input type="hidden" name="tab" value={auto ? "auto" : "human"} /><Select name="cat" defaultValue={cat ?? ""}><option value="">Tüm kategoriler</option>{REPLY_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</Select><Button size="sm" variant="outline">Filtrele</Button></Form>
       {(data ?? []).map((r) => {
         const hist = ((r.reply_classifications ?? []) as Array<{ category: string; confidence: number; reason: string; method: string; created_at: string }>).sort((a, b) => b.created_at.localeCompare(a.created_at));
         const camp = r.campaigns as unknown as { id: string; name: string } | null;

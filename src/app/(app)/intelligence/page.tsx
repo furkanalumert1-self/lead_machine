@@ -1,3 +1,4 @@
+import Form from "next/form";
 import { requireSession } from "@/lib/session";
 import { PageHeader, Card, CardHeader, CardTitle, CardContent, Table, Th, Td, Select, Button, Notice } from "@/components/ui";
 
@@ -40,7 +41,7 @@ export default async function Intelligence({ searchParams }: { searchParams: Pro
         <div className="space-y-4">
           {[...values.entries()].map(([k, v]) => <Card key={k}><CardHeader><CardTitle>{k}</CardTitle></CardHeader><CardContent>{[...v.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([val, n]) => <div key={val} className="flex justify-between text-sm"><span>{val}</span><span className="tabular-nums">{n}</span></div>)}</CardContent></Card>)}
           <Card><CardHeader className="flex-row items-center justify-between"><CardTitle>Kişiselleştirme kuralları</CardTitle>
-            <form className="flex gap-2"><Select name="product" defaultValue={productId}>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select><Button size="sm" variant="outline">Göster</Button></form></CardHeader>
+            <Form action="/intelligence" className="flex gap-2"><Select name="product" defaultValue={productId}>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select><Button size="sm" variant="outline">Göster</Button></Form></CardHeader>
             <CardContent>{[...rules.entries()].sort().map(([k, n]) => <div key={k} className="flex justify-between text-sm"><span className="font-mono text-xs">{k}</span><span>{n}</span></div>)}</CardContent></Card>
         </div>
       </div>

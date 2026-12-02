@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireSession } from "@/lib/session";
@@ -207,10 +208,10 @@ async function SimilarTab({ id }: { id: string }) {
   if (!cos.size) return <Empty>Bu kampanyada olumlu yanıt veren firma yok; benzer kitle referansı oluşturulamıyor.</Empty>;
   return (
     <Card><CardHeader><CardTitle>Olumlu yanıt veren firmalar (lookalike referansı olarak kullanılabilir)</CardTitle></CardHeader><CardContent>
-      <form action="/apollo" className="space-y-2"><input type="hidden" name="mode" value="reference" />
+      <Form action="/apollo" className="space-y-2"><input type="hidden" name="mode" value="reference" />
         {[...cos.values()].map((c) => <label key={c.id} className="flex items-center gap-2 text-sm"><input type="checkbox" name="ref" value={c.id} defaultChecked /> {c.name} <span className="text-muted-foreground">{c.domain}</span></label>)}
         <Button size="sm">Bu firmalardan hedef kitle oluştur →</Button>
-      </form>
+      </Form>
     </CardContent></Card>
   );
 }

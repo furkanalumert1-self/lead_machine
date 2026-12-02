@@ -1,3 +1,4 @@
+import Form from "next/form";
 import { requireSession } from "@/lib/session";
 import { PageHeader, Card, CardHeader, CardTitle, CardContent, Button, Select, Input, Label, Textarea, Table, Th, Td, Badge, Notice } from "@/components/ui";
 import { fmtDate } from "@/lib/utils";
@@ -29,7 +30,7 @@ export default async function Exclusions({ searchParams }: { searchParams: Promi
         </form>
       </CardContent></Card>
       <Card><CardHeader><CardTitle>Kayıtlar ({count ?? 0})</CardTitle></CardHeader><CardContent>
-        <form className="mb-2 flex gap-2"><Input name="q" defaultValue={sp.q} placeholder="Ara" className="max-w-xs" /><Select name="reason" defaultValue={sp.reason ?? ""}><option value="">Tüm nedenler</option>{REASONS.map((r) => <option key={r}>{r}</option>)}</Select><Button size="sm" variant="outline">Filtrele</Button></form>
+        <Form action="/exclusions" className="mb-2 flex gap-2"><Input name="q" defaultValue={sp.q} placeholder="Ara" className="max-w-xs" /><Select name="reason" defaultValue={sp.reason ?? ""}><option value="">Tüm nedenler</option>{REASONS.map((r) => <option key={r}>{r}</option>)}</Select><Button size="sm" variant="outline">Filtrele</Button></Form>
         <Table><thead><tr><Th>Değer</Th><Th>Seviye</Th><Th>Neden</Th><Th>Ürün</Th><Th>Bitiş</Th><Th>Kaynak</Th><Th>Tarih</Th><Th></Th></tr></thead><tbody>{(data ?? []).map((r) => (
           <tr key={r.id}><Td className="text-xs">{r.value}</Td><Td>{r.level}</Td><Td>{r.reason} {r.is_mandatory && <Badge tone="red">zorunlu</Badge>}</Td><Td className="text-xs">{(r.products as { name: string } | null)?.name ?? "tümü"}</Td><Td className="text-xs">{fmtDate(r.expires_at)}</Td><Td className="text-xs">{r.source}</Td><Td className="text-xs">{fmtDate(r.created_at)}</Td>
             <Td>{!r.is_mandatory && <form action={removeExclusion}><input type="hidden" name="id" value={r.id} /><Button size="sm" variant="ghost">Kaldır</Button></form>}</Td></tr>))}</tbody></Table>

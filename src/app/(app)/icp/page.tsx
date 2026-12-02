@@ -1,3 +1,4 @@
+import Form from "next/form";
 import { requireSession } from "@/lib/session";
 import { PageHeader, Card, CardHeader, CardTitle, CardContent, Button, Select, Input, Label, Textarea, StatusBadge, Badge, Notice } from "@/components/ui";
 import { fmtDate } from "@/lib/utils";
@@ -26,7 +27,7 @@ export default async function Icp({ searchParams }: { searchParams: Promise<{ pr
   return (
     <div className="space-y-4">
       <PageHeader title="ICP Profiles" description="Her ürün için bağımsız ve versiyonlu ICP. AI önerileri onayınız olmadan aktif olmaz." actions={
-        <form className="flex gap-2"><Select name="product" defaultValue={productId}>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select><Button size="sm" variant="outline">Seç</Button></form>} />
+        <Form action="/icp" className="flex gap-2"><Select name="product" defaultValue={productId}>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select><Button size="sm" variant="outline">Seç</Button></Form>} />
       <Card><CardHeader className="flex-row items-center justify-between"><CardTitle>Versiyonlar</CardTitle>
         <form action={requestIcpRecommendation}><input type="hidden" name="product_id" value={productId} /><Button size="sm" variant="outline">Kampanya sonuçlarından öneri üret</Button></form></CardHeader>
         <CardContent className="space-y-3">

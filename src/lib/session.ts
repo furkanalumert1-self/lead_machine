@@ -15,7 +15,10 @@ export async function requireSession() {
   return { sb, ...ctx };
 }
 
+/** Legacy path, only used when migration 20261203000001 (ensure_workspace_defaults RPC) is not applied yet. */
 export async function ensureDefaults() {
+  const { headers } = await import("next/headers");
+  if ((await headers()).get("x-cli-bootstrap") !== "legacy") return;
   const { sb, workspaceId } = await requireSession();
   // lead pool monitor (default threshold 200) — one rule per product, created once
   const { data: prods } = await sb.from("products").select("id").eq("workspace_id", workspaceId);

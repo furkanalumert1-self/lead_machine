@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { requireSession } from "@/lib/session";
 import { PageHeader, Card, CardHeader, CardTitle, CardContent, Tabs, Table, Th, Td, StatusBadge, Badge, Button, Input, Select, Empty } from "@/components/ui";
@@ -31,7 +32,7 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
   return (
     <div>
       <PageHeader title="Review Queue" description="Araştırması tamamlanan leadler burada incelenir. Unsubscribe, hard bounce ve zorunlu suppression kayıtları onaylanamaz." actions={
-        <form className="flex gap-2"><input type="hidden" name="tab" value={tab} /><Select name="product" defaultValue={sp.product ?? ""}><option value="">Tüm ürünler</option>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select><Button size="sm" variant="outline">Filtrele</Button></form>} />
+        <Form action="/review" className="flex gap-2"><input type="hidden" name="tab" value={tab} /><Select name="product" defaultValue={sp.product ?? ""}><option value="">Tüm ürünler</option>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select><Button size="sm" variant="outline">Filtrele</Button></Form>} />
       <Tabs base={base.slice(0, -1)} active={tab} tabs={BUCKETS.map(([k, l], i) => ({ key: k, label: l, count: counts[i] }))} />
       <div className="grid gap-4 xl:grid-cols-5">
         <div className="xl:col-span-2">

@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { requireSession } from "@/lib/session";
 import { PageHeader, Card, CardContent, Button, Badge, Empty, Notice, Select, Stat } from "@/components/ui";
@@ -33,8 +34,8 @@ export default async function Audiences({ searchParams }: { searchParams: Promis
         <Stat label="LeadMash export bekleyen" value={pendingExports ?? 0} />
         <Stat label="Haftalık otomasyon" value={weekly?.enabled ? "açık" : "kapalı"} hint={weekly?.next_run_at ? `sonraki: ${fmtDate(weekly.next_run_at)}` : "Instantly senkronizasyonu başlayınca kurulur"} />
       </div>
-      <form className="flex gap-2"><Select name="status" defaultValue={status}><option value="suggested">Yeni</option><option value="accepted">Kabul edilen</option><option value="dismissed">Reddedilen</option></Select>
-        <Select name="product" defaultValue={sp.product ?? ""}><option value="">Tüm ürünler</option>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select><Button size="sm" variant="outline">Filtrele</Button></form>
+      <Form action="/audiences" className="flex gap-2"><Select name="status" defaultValue={status}><option value="suggested">Yeni</option><option value="accepted">Kabul edilen</option><option value="dismissed">Reddedilen</option></Select>
+        <Select name="product" defaultValue={sp.product ?? ""}><option value="">Tüm ürünler</option>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select><Button size="sm" variant="outline">Filtrele</Button></Form>
       {!recs?.length ? <Empty>Öneri yok. &quot;Şimdi öneri üret&quot; ile başlatın (işler worker/pg_cron ile çalışır).</Empty> : recs.map((r) => (
         <Card key={r.id} className={sp.highlight === r.id ? "border-primary" : ""}><CardContent className="space-y-2 p-4">
           <div className="flex flex-wrap items-center gap-2"><b>{r.title}</b><Badge>{r.source}</Badge><Badge tone="gray">{products?.find((p) => p.id === r.product_id)?.name ?? "—"}</Badge><span className="text-xs text-muted-foreground">{fmtDate(r.created_at)}</span></div>

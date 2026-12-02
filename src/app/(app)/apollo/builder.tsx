@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Label, Select, Textarea, Badge, Notice } from "@/components/ui";
 import { buildApolloUrl, assertValidApolloUrl, canonicalize, LEADMASH_URL } from "@/lib/apollo/url";
@@ -235,8 +236,8 @@ export function ApolloBuilder({ products, campaigns, companies, initial }: Build
             <div className="flex flex-wrap gap-2 border-t border-border pt-3">
               <Button type="button" size="sm" disabled={pending || !url} onClick={() => save(false)}>{saved ? "Yeni versiyon olarak kaydet" : "Save Search"}</Button>
               {saved && <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => save(true)}>Duplicate Search</Button>}
-              {saved && <a href={`/searches/${saved.searchId}`}><Button type="button" size="sm" variant="ghost">Arama detayı →</Button></a>}
-              {saved && <a href={`/import?search=${saved.searchId}`}><Button type="button" size="sm" variant="ghost">Import LeadMash CSV →</Button></a>}
+              {saved && <Link href={`/searches/${saved.searchId}`}><Button type="button" size="sm" variant="ghost">Arama detayı →</Button></Link>}
+              {saved && <Link href={`/import?search=${saved.searchId}`}><Button type="button" size="sm" variant="ghost">Import LeadMash CSV →</Button></Link>}
             </div>
             {msg && <p className="text-xs text-muted-foreground">{msg}</p>}
             <p className="text-[11px] text-muted-foreground">Akış: URL&apos;i Apollo&apos;da kontrol edin → toplam sonuç sayısını arama detayına girin → URL&apos;i LeadMash&apos;e yapıştırıp listeyi indirin → CSV&apos;yi bu aramaya bağlı olarak yükleyin.</p>

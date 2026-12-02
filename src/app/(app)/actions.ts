@@ -27,6 +27,24 @@ export async function setLanguage(f: FormData) {
   (await cookies()).set("lang", s(f, "lang") === "en" ? "en" : "tr", { path: "/", maxAge: 31536000 });
   revalidatePath("/", "layout");
 }
+export async function setTheme(f: FormData) {
+  const v = s(f, "theme");
+  (await cookies()).set("theme", v === "light" || v === "dark" ? v : "system", { path: "/", maxAge: 31536000, sameSite: "lax" });
+  revalidatePath("/", "layout");
+}
+export async function hideOnboarding() {
+  (await cookies()).set("onb_hidden", "1", { path: "/", maxAge: 31536000, sameSite: "lax" });
+  revalidatePath("/");
+}
+
+/** Topbar product selector: filters dashboard, campaigns, review queue, searches, audiences. */
+export async function setProduct(f: FormData) {
+  const v = s(f, "product");
+  const c = await cookies();
+  if (v && /^[0-9a-f-]{36}$/.test(v)) c.set("product", v, { path: "/", maxAge: 31536000, sameSite: "lax" });
+  else c.delete("product");
+  revalidatePath("/", "layout");
+}
 export async function signOut() {
   const { sb } = await requireSession();
   await sb.auth.signOut();

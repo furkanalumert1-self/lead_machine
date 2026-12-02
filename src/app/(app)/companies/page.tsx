@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { requireSession } from "@/lib/session";
 import { PageHeader, Card, CardContent, Input, Select, Button, Table, Th, Td, StatusBadge, Empty } from "@/components/ui";
@@ -19,13 +20,13 @@ export default async function Companies({ searchParams }: { searchParams: Promis
   return (
     <div>
       <PageHeader title="Company Database" description={`${count ?? 0} firma (normalize edilmiş domain ile tekilleştirilmiş).`} />
-      <Card className="mb-4"><CardContent className="p-3"><form className="flex flex-wrap gap-2">
+      <Card className="mb-4"><CardContent className="p-3"><Form action="/companies" className="flex flex-wrap gap-2">
         <Input name="q" placeholder="Domain, unvan, marka" defaultValue={sp.q} className="max-w-xs" />
         <Select name="research" defaultValue={sp.research ?? ""}><option value="">Araştırma</option>{["pending", "queued", "in_progress", "completed", "incomplete", "failed"].map((s) => <option key={s}>{s}</option>)}</Select>
         <Select name="category_status" defaultValue={sp.category_status ?? ""}><option value="">Kategori durumu</option>{["unverified", "verified", "requires_review", "manual"].map((s) => <option key={s}>{s}</option>)}</Select>
         <Input name="tech" placeholder="Teknoloji (ör. Shopify)" defaultValue={sp.tech} className="max-w-44" />
         <Button>Filtrele</Button>
-      </form></CardContent></Card>
+      </Form></CardContent></Card>
       {!data?.length ? <Empty>Kayıt yok.</Empty> : (
         <Card><Table><thead><tr><Th>Marka / Unvan</Th><Th>Domain</Th><Th>Kategori</Th><Th>Ülke</Th><Th>Çalışan</Th><Th>Teknolojiler</Th><Th>Araştırma</Th></tr></thead>
           <tbody>{data.map((c) => (

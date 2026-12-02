@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { requireSession } from "@/lib/session";
 import { isConfigured } from "@/lib/env";
@@ -29,13 +30,13 @@ export default async function Builder({ searchParams }: { searchParams: Promise<
     <div className="space-y-4">
       <PageHeader title="Campaign Builder" description="Onaylanan leadleri mevcut bir Instantly kampanyasına ekleyin, yeni kampanya oluşturun (başlatılmaz), CSV indirin veya hazır kitle olarak kaydedin. Lead ekleme ve kampanyayı başlatma ayrı işlemlerdir; uygulama hiçbir kampanyayı başlatmaz." />
       {!isConfigured("instantly") && <Notice>Instantly bağlı değil — yalnızca CSV export kullanılabilir.</Notice>}
-      <Card><CardContent className="p-3"><form className="flex flex-wrap items-end gap-2">
+      <Card><CardContent className="p-3"><Form action="/builder" className="flex flex-wrap items-end gap-2">
         <div><Label>Ürün</Label><Select name="product" defaultValue={productId}>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></div>
         <div><Label>Hedef kampanya</Label><Select name="campaign" defaultValue={sp.campaign ?? ""}><option value="">Seçin</option>{campaigns?.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.status})</option>)}</Select></div>
         <div><Label>Min skor</Label><Input name="min" type="number" defaultValue={sp.min ?? ""} className="w-24" /></div>
         <Button variant="outline">Uygula</Button>
         <a className="ml-auto" href={`/api/export/csv?product=${productId}&min=${minScore}`}><Button type="button" variant="outline">CSV indir (onaylılar)</Button></a>
-      </form></CardContent></Card>
+      </Form></CardContent></Card>
       {target && <Notice tone="blue">Kampanya değişkenleri: {(target.personalization_variables ?? []).map((v: string) => `{{${v}}}`).join(" ") || "yok"}. Ürün değişkenleri: {(product?.personalization_variables ?? []).join(", ")}. Değişken adları büyük/küçük harf korunarak aktarılır.</Notice>}
       <Card><CardHeader><CardTitle>Onaylı leadler ({rows.length})</CardTitle></CardHeader><CardContent>
         <form action={createPush} className="space-y-3">
@@ -55,7 +56,7 @@ export default async function Builder({ searchParams }: { searchParams: Promise<
       </CardContent></Card>
       <Card id="transfers"><CardHeader><CardTitle>Instantly aktarımları</CardTitle></CardHeader><CardContent>
         {!pushes?.length ? <div className="text-sm text-muted-foreground">Henüz aktarım yok.</div> : (
-          <table className="w-full text-sm"><tbody>{pushes.map((p) => <tr key={p.id} className="border-b border-border"><td className="py-1"><a className="hover:underline" href={`/builder?push=${p.id}`}>{(p.campaigns as unknown as { name: string } | null)?.name ?? "—"}</a></td><td><StatusBadge status={p.status} /></td><td className="text-xs">{p.contact_ids.length} lead</td><td className="text-xs text-muted-foreground">{new Date(p.created_at).toLocaleString("tr-TR")}</td></tr>)}</tbody></table>)}
+          <table className="w-full text-sm"><tbody>{pushes.map((p) => <tr key={p.id} className="border-b border-border"><td className="py-1"><Link className="hover:underline" href={`/builder?push=${p.id}`}>{(p.campaigns as unknown as { name: string } | null)?.name ?? "—"}</Link></td><td><StatusBadge status={p.status} /></td><td className="text-xs">{p.contact_ids.length} lead</td><td className="text-xs text-muted-foreground">{new Date(p.created_at).toLocaleString("tr-TR")}</td></tr>)}</tbody></table>)}
       </CardContent></Card>
       <Card><CardHeader><CardTitle>Yeni Instantly kampanyası oluştur (başlatılmaz)</CardTitle></CardHeader><CardContent>
         <form action={createInstantlyCampaign} className="grid gap-3 md:grid-cols-2">
