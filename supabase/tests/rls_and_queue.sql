@@ -63,6 +63,10 @@ begin
   if n <> 0 then raise exception 'RLS leak: user A can see workspace B'; end if;
   select count(*) into n from public.companies where domain = 'a-firma.com';
   if n <> 1 then raise exception 'RLS: user A should see exactly 1 own company, saw %', n; end if;
+  if (public.dashboard_summary(null)->>'companies_total')::int <> (select count(*) from public.companies where workspace_id in (select workspace_id from public.workspace_members where user_id = '11111111-1111-1111-1111-111111111111')) then
+    raise exception 'dashboard_summary counts rows outside the user workspace';
+  end if;
+  if (public.dashboard_summary(null)->>'searches_saved')::int <> 1 then raise exception 'dashboard_summary leaks apollo_searches'; end if;
   select count(*) into n from public.apollo_searches;
   if n <> 1 then raise exception 'RLS: apollo_searches leak (saw %)', n; end if;
   select count(*) into n from public.search_performance_metrics;
