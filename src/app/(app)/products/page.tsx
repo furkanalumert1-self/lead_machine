@@ -10,7 +10,7 @@ export default async function Products() {
   const { data: products } = await sb.from("products").select("*").eq("workspace_id", workspaceId).order("created_at");
   return (
     <div className="space-y-4">
-      <div id="scoring" /><PageHeader title="Products & Settings" description="Lead skorlama ağırlıkları ve A/B/C eşikleri burada. Her ürünün araştırma profili, skor ağırlıkları, segment eşikleri ve kişiselleştirme değişkenleri bağımsızdır." />
+      <div id="scoring" /><PageHeader title="Ürünler" description="Lead skorlama ağırlıkları ve A/B/C eşikleri burada. Her ürünün araştırma profili, skor ağırlıkları, segment eşikleri ve kişiselleştirme değişkenleri bağımsızdır." />
       {(products ?? []).map((p) => { const cfg = p.scoring_config as { weights: Record<string, number>; segments: { A: number; B: number } }; return (
         <Card key={p.id}><CardHeader><CardTitle>{p.name} <span className="text-xs font-normal text-muted-foreground">profil: {p.research_profile} · {p.description}</span></CardTitle></CardHeader><CardContent>
           <form action={saveProductScoring} className="grid gap-3 md:grid-cols-7">

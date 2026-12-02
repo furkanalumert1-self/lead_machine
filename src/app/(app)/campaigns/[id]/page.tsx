@@ -12,7 +12,7 @@ import { generateAudienceFromCampaign } from "../../apollo/actions";
 export const dynamic = "force-dynamic";
 
 const TABS = ["overview", "leads", "sequences", "replies", "performance", "audience", "insights", "recommendations", "similar"];
-const LABELS: Record<string, string> = { overview: "Overview", leads: "Leads", sequences: "Sequences", replies: "Replies", performance: "Performance", audience: "Audience Analysis", insights: "AI Insights", recommendations: "New Audience Recommendations", similar: "Reference Companies" };
+const LABELS: Record<string, string> = { overview: "Genel bakış", leads: "Leadler", sequences: "Sekanslar", replies: "Yanıtlar", performance: "Performans", audience: "Hedef kitle analizi", insights: "İçgörüler", recommendations: "Yeni hedef kitle önerileri", similar: "Referans firmalar" };
 
 export default async function CampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; page?: string }> }) {
   const { id } = await params;
@@ -54,15 +54,15 @@ function OverviewTab({ c, m, products }: { c: Record<string, any>; m: Record<str
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <div className="grid grid-cols-2 gap-3 lg:col-span-2 md:grid-cols-3">
-        <Stat label="Total leads" value={m.leads_count ?? "unavailable"} />
-        <Stat label="Contacted" value={m.contacted_count ?? "unavailable"} />
-        <Stat label="Sent emails" value={m.emails_sent_count ?? "unavailable"} />
-        <Stat label="Replies (human)" value={m.reply_count ?? "unavailable"} hint={pct(ratio(m.reply_count, m.contacted_count))} />
-        <Stat label="Positive (Instantly 'interested')" value={m.positive_reply_count ?? "unavailable"} />
-        <Stat label="Negative replies" value={m.negative_reply_count ?? "unavailable"} hint="Reply Intelligence'tan hesaplanır" />
-        <Stat label="Bounces" value={m.bounced_count ?? "unavailable"} hint={pct(ratio(m.bounced_count, m.contacted_count))} />
-        <Stat label="Unsubscribes" value={m.unsubscribed_count ?? "unavailable"} />
-        <Stat label="Meetings booked" value={m.meetings_booked_count ?? "unavailable"} />
+        <Stat label="Toplam lead" value={m.leads_count ?? "—"} />
+        <Stat label="İletişim kurulan" value={m.contacted_count ?? "—"} />
+        <Stat label="Gönderilen e-posta" value={m.emails_sent_count ?? "—"} />
+        <Stat label="Yanıtlar (insan)" value={m.reply_count ?? "—"} hint={pct(ratio(m.reply_count, m.contacted_count))} />
+        <Stat label="Olumlu (Instantly 'interested')" value={m.positive_reply_count ?? "—"} />
+        <Stat label="Olumsuz yanıtlar" value={m.negative_reply_count ?? "—"} hint="Yanıt analizinden hesaplanır" />
+        <Stat label="Bounce" value={m.bounced_count ?? "—"} hint={pct(ratio(m.bounced_count, m.contacted_count))} />
+        <Stat label="Abonelikten çıkan" value={m.unsubscribed_count ?? "—"} />
+        <Stat label="Toplantı" value={m.meetings_booked_count ?? "—"} />
       </div>
       <Card><CardHeader><CardTitle>Kampanya bilgileri</CardTitle></CardHeader><CardContent className="space-y-3 text-sm">
         <div>Oluşturma: {fmtDate(c.created_remote_at)}</div>
@@ -146,13 +146,13 @@ async function PerformanceTab({ id, m }: { id: string; m: Record<string, number 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Reply rate" value={pct(ratio(m.reply_count, m.contacted_count))} hint="human replies ÷ contacted" />
-        <Stat label="Positive reply rate" value={pct(ratio(m.positive_reply_count, m.contacted_count))} />
-        <Stat label="Bounce rate" value={pct(ratio(m.bounced_count, m.contacted_count))} />
-        <Stat label="Opportunities" value={m.opportunities_count ?? "unavailable"} />
+        <Stat label="Yanıt oranı" value={pct(ratio(m.reply_count, m.contacted_count))} hint="insan yanıtları ÷ iletişim kurulan" />
+        <Stat label="Olumlu yanıt oranı" value={pct(ratio(m.positive_reply_count, m.contacted_count))} />
+        <Stat label="Bounce oranı" value={pct(ratio(m.bounced_count, m.contacted_count))} />
+        <Stat label="Fırsatlar" value={m.opportunities_count ?? "—"} />
       </div>
       <Card><CardHeader><CardTitle>Metrik geçmişi (saatlik snapshot)</CardTitle></CardHeader><CardContent>
-        {!data?.length ? <div className="text-sm text-muted-foreground">Snapshot yok.</div> : <Table><thead><tr><Th>Zaman</Th><Th>Contacted</Th><Th>Sent</Th><Th>Replies</Th><Th>Bounced</Th></tr></thead>
+        {!data?.length ? <div className="text-sm text-muted-foreground">Snapshot yok.</div> : <Table><thead><tr><Th>Zaman</Th><Th>İletişim</Th><Th>Gönderilen</Th><Th>Yanıt</Th><Th>Bounce</Th></tr></thead>
           <tbody>{data.map((s) => { const x = s.metrics as Record<string, number | null>; return <tr key={s.captured_at}><Td className="text-xs">{fmtDate(s.captured_at)}</Td><Td>{x.contacted_count ?? "—"}</Td><Td>{x.emails_sent_count ?? "—"}</Td><Td>{x.reply_count ?? "—"}</Td><Td>{x.bounced_count ?? "—"}</Td></tr>; })}</tbody></Table>}
       </CardContent></Card>
     </div>
@@ -179,7 +179,7 @@ async function AudienceTab({ id, workspaceId, insights }: { id: string; workspac
     const unknownInd = rows.filter((r) => r.contacted && !r.dims.industry).length;
     if (contacted && unknownInd / contacted > 0.3) out.push(`Leadlerin %${Math.round((unknownInd / contacted) * 100)}'inde sektör bilgisi yok — web araştırması analizleri güçlendirir.`);
     return (
-      <Card><CardHeader><CardTitle>Otomatik içgörüler (kural tabanlı, veri: {contacted} contacted lead)</CardTitle></CardHeader><CardContent className="space-y-2 text-sm">
+      <Card><CardHeader><CardTitle>Otomatik içgörüler (kural tabanlı, veri: {contacted} iletişim kurulan lead)</CardTitle></CardHeader><CardContent className="space-y-2 text-sm">
         <Notice tone="blue">Bunlar korelasyondur, kesin nedensellik değildir. n &lt; {MIN_SAMPLE} olan segmentler içgörülere dahil edilmez.</Notice>
         {out.length ? <ul className="list-disc space-y-1 pl-5">{out.map((o) => <li key={o}>{o}</li>)}</ul> : <div className="text-muted-foreground">Anlamlı içgörü için yeterli veri yok.</div>}
       </CardContent></Card>

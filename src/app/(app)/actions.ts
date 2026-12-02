@@ -11,6 +11,7 @@ import { PROBES, classifyProbe } from "@/lib/jobs/handlers/instantly";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseImportFile } from "@/lib/import/parse";
 import { autoMap, TARGET_FIELDS } from "@/lib/import/mapping";
+import { dryRunImport } from "@/lib/import/dry-run";
 import { estimateDiscoveryCost } from "@/lib/costs";
 import { addSuppression, MANDATORY_REASONS, type SuppressionReason } from "@/lib/suppression";
 import { REPLY_CATEGORIES } from "@/lib/replies/classify";
@@ -229,10 +230,14 @@ export async function uploadImport(f: FormData) {
   const { data: src } = await sb.from("lead_sources").insert({ workspace_id: workspaceId, kind: ext, name: file.name }).select("id").single();
   const searchId = s(f, "apollo_search_id");
   const { data: search } = searchId ? await sb.from("apollo_searches").select("id, current_version_id, product_id, icp_version_id").eq("id", searchId).eq("workspace_id", workspaceId).maybeSingle() : { data: null };
+  const mapping = autoMap(parsed.headers);
+  const productId = s(f, "product_id") ?? search?.product_id ?? null;
+  // Read-only dry run (duplicates / existing / previously contacted / suppression) shown before the import is confirmed.
+  const dryRun = await dryRunImport(sb, workspaceId, parsed.rows, mapping, productId).catch(() => null);
   const { data: job } = await sb.from("import_jobs").insert({
     workspace_id: workspaceId, file_name: file.name, file_type: ext, storage_path: path, lead_source_id: src?.id, headers: parsed.headers,
-    column_mapping: autoMap(parsed.headers), status: "mapping", product_id: s(f, "product_id") ?? search?.product_id ?? null, created_by: userId,
-    stats: { preview_rows: parsed.rows.slice(0, 5), total_rows: parsed.rows.length },
+    column_mapping: mapping, status: "mapping", product_id: productId, created_by: userId,
+    stats: { preview_rows: parsed.rows.slice(0, 5), total_rows: parsed.rows.length, dry_run: dryRun },
     lead_source: s(f, "lead_source") ?? (search ? "leadmash" : ext),
     apollo_search_id: search?.id ?? null, search_version_id: s(f, "search_version_id") ?? search?.current_version_id ?? null,
     icp_version_id: search?.icp_version_id ?? null, target_campaign_id: s(f, "target_campaign_id"),
@@ -342,6 +347,9 @@ export async function reviewDecision(f: FormData) {
   }
   await audit(sb, workspaceId, `review.${decision}`, { actorUserId: userId, actorKind: "user", details: { count: ids.length } });
   revalidatePath("/review");
+  // "approve & next": only same-app review URLs are followed (no open redirect).
+  const nextUrl = s(f, "next_url");
+  if (nextUrl && /^\/review\?[\w=&%.-]*$/.test(nextUrl)) redirect(nextUrl);
 }
 
 export async function editVariable(f: FormData) {

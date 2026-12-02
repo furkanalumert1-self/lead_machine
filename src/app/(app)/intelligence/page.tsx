@@ -30,7 +30,7 @@ export default async function Intelligence({ searchParams }: { searchParams: Pro
   (segs ?? []).forEach((s) => (segCount[s.segment] = (segCount[s.segment] ?? 0) + 1));
   return (
     <div className="space-y-4">
-      <PageHeader title="Lead Intelligence" description="Sinyal dağılımı, kişiselleştirme kural kullanımı ve segmentler. Deterministik kurallar önce; LLM yalnızca belirsiz durumlarda." />
+      <PageHeader title="Lead Zekâsı" description="Sinyal dağılımı, kişiselleştirme kural kullanımı ve segmentler. Deterministik kurallar önce; LLM yalnızca belirsiz durumlarda." />
       <div className="grid grid-cols-3 gap-3">{Object.entries(segCount).map(([k, v]) => <Card key={k}><CardContent className="p-4"><div className="text-xs text-muted-foreground">Segment {k}</div><div className="text-2xl font-semibold">{v}</div></CardContent></Card>)}</div>
       {!sigs?.length && <Notice tone="blue">Henüz web sitesi araştırması yapılmadı.</Notice>}
       <div className="grid gap-4 lg:grid-cols-2">

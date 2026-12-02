@@ -2,9 +2,9 @@ export type Locale = "tr" | "en";
 
 const tr = {
   // navigation
-  overview: "Genel Bakış", campaigns: "Kampanya Arşivi", replies: "Yanıt İstihbaratı", analytics: "Kampanya Analitiği",
-  leads: "Lead Veritabanı", companies: "Firma Veritabanı", icp: "ICP Profilleri", review: "İnceleme Kuyruğu",
-  audiences: "Hedef Kitle Önerileri", apollo: "Apollo URL Builder", searches: "Kayıtlı Aramalar", leadmash: "LeadMash Importları", discovery_history: "Keşif Geçmişi",
+  overview: "Genel Bakış", campaigns: "Kampanya Arşivi", replies: "Yanıt Analizi", analytics: "Kampanya Analitiği",
+  leads: "Lead Veritabanı", companies: "Firma Veritabanı", icp: "ICP Profilleri", review: "Onay Kuyruğu",
+  audiences: "Hedef Kitle Önerileri", apollo: "Apollo URL Oluşturucu", searches: "Kayıtlı Aramalar", leadmash: "LeadMash İçe Aktarımları", discovery_history: "Keşif Geçmişi",
   research: "Web Sitesi Araştırması", research_jobs: "Araştırma İşleri", personalization: "Kişiselleştirme", scoring: "Lead Puanlama",
   builder: "Kampanya Oluşturucu", ready_leads: "Hazır Leadler", transfer: "Instantly Aktarımı",
   automations: "Otomasyonlar", integrations: "Entegrasyonlar", exclusions: "Hariç Tutma Listeleri", usage: "API Kullanımı", sync_history: "Senkronizasyon Geçmişi", jobs: "İş Kayıtları", settings: "Ayarlar",

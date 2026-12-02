@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { requireSession } from "@/lib/session";
-import { isConfigured, env } from "@/lib/env";
+import { isConfigured, env, supabaseConfigured } from "@/lib/env";
+import { IconBadge } from "@/components/app/blocks";
+import { Send, Globe, Brain, Database, MailCheck, FileSpreadsheet, type LucideIcon } from "lucide-react";
 import { PageHeader, Card, CardHeader, CardTitle, CardContent, Button, StatusBadge, Notice, Table, Th, Td, Input, Badge } from "@/components/ui";
 import { fmtDate } from "@/lib/utils";
 import { POLLING_RESOURCES, isStale } from "@/lib/sync/polling";
@@ -10,11 +12,20 @@ import { startInstantlySync, testInstantly, registerInstantlyWebhook, syncInstan
 export const dynamic = "force-dynamic";
 
 const OTHER = [
-  { key: "apify", name: "Apify (web sitesi araştırması)", env: "APIFY_TOKEN", where: "console.apify.com → Settings → API & Integrations" },
-  { key: "llm", name: "LLM (Anthropic / OpenAI)", env: "LLM_PROVIDER + ANTHROPIC_API_KEY / OPENAI_API_KEY", where: "console.anthropic.com → API Keys (opsiyonel; yoksa kurallar kullanılır)" },
-  { key: "prospeo", name: "Prospeo (opsiyonel)", env: "PROSPEO_API_KEY", where: "Gerekli değil — lead keşfi Apollo URL + LeadMash ile yapılır" },
-  { key: "apollo", name: "Apollo API (opsiyonel)", env: "APOLLO_API_KEY", where: "Gerekli değil — Apollo URL Builder API anahtarı kullanmaz" },
+  { key: "prospeo", name: "Prospeo (opsiyonel)", env: "PROSPEO_API_KEY", where: "Gerekli değil; lead keşfi Apollo URL + LeadMash ile yapılır." },
+  { key: "apollo", name: "Apollo API (opsiyonel)", env: "APOLLO_API_KEY", where: "Gerekli değil; Apollo URL Oluşturucu API anahtarı kullanmaz." },
 ] as const;
+
+function ServiceCard({ icon, name, status, statusLabel, desc, env: envName, children }: { icon: LucideIcon; name: string; status: string; statusLabel?: string; desc: string; env?: string; children?: React.ReactNode }) {
+  return (
+    <Card className="flex flex-col transition-shadow hover:shadow-pop"><CardContent className="flex flex-1 flex-col gap-3 p-5">
+      <div className="flex items-start justify-between gap-3"><IconBadge icon={icon} /><StatusBadge status={status} label={statusLabel} /></div>
+      <div><div className="font-display text-[15px] font-semibold">{name}</div><p className="mt-1 text-[13px] text-muted-foreground">{desc}</p></div>
+      {envName && <div className="text-[11px] text-muted-foreground">Ortam değişkeni: <code className="rounded bg-muted px-1 py-0.5">{envName}</code></div>}
+      {children && <div className="mt-auto flex flex-wrap gap-2 border-t border-border pt-3">{children}</div>}
+    </CardContent></Card>
+  );
+}
 
 const CAP_LABEL: Record<string, string> = Object.fromEntries(PROBES.map((p) => [p.capability, p.label]));
 
@@ -43,19 +54,38 @@ export default async function Integrations() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Integration Settings" description="API anahtarları yalnızca sunucu ortam değişkenlerinde tutulur ve bu sayfada gösterilmez." />
+      <PageHeader eyebrow="Sistem" title="Entegrasyonlar" description="API anahtarları yalnızca sunucu ortam değişkenlerinde tutulur; bu sayfada ve tarayıcıda asla gösterilmez." />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <ServiceCard icon={Send} name="Instantly" status={!configured ? "not_connected" : inst?.status ?? "not_connected"} env="INSTANTLY_API_KEY" desc="Kampanyalar, leadler, yanıtlar ve metrikler API polling ile senkronize edilir. Webhook gerekmez.">
+          {configured && <form action={syncInstantlyNow}><Button size="sm" successText="Senkronizasyon kuyruğa alındı">Şimdi senkronize et</Button></form>}
+          <a href="#instantly"><Button size="sm" variant="outline">Ayrıntılar</Button></a>
+        </ServiceCard>
+        <ServiceCard icon={Globe} name="Apify" status={isConfigured("apify") ? "connected" : "not_connected"} env="APIFY_TOKEN" desc="Web sitesi araştırması: ana sayfa ham HTML, gerekirse kontrollü ikinci tur ve tarayıcı tabanlı tarama.">
+          <Link href="/research"><Button size="sm" variant="outline">Araştırma</Button></Link><Link href="/usage"><Button size="sm" variant="ghost">Maliyetler</Button></Link>
+        </ServiceCard>
+        <ServiceCard icon={Brain} name="LLM" status={isConfigured("llm") ? "connected" : "not_connected"} statusLabel={isConfigured("llm") ? `Bağlı (${env.llmProvider})` : "Kurallar kullanılıyor"} env="LLM_PROVIDER + ANTHROPIC_API_KEY / OPENAI_API_KEY" desc="Filtre önerisi, yanıt sınıflandırma ve kişiselleştirme. Anahtar yoksa deterministik kurallar kullanılır.">
+          <Link href="/usage"><Button size="sm" variant="outline">Kullanım ve bütçe</Button></Link>
+        </ServiceCard>
+        <ServiceCard icon={Database} name="Supabase" status={supabaseConfigured() ? "connected" : "not_connected"} env="NEXT_PUBLIC_SUPABASE_URL + ANON / SERVICE_ROLE" desc="Uygulamanın tek veri kaynağı. Arayüz yalnızca Supabase'i okur; dış API'ler arka plan işlerinde çağrılır.">
+          <Link href="/jobs"><Button size="sm" variant="outline">Arka plan işleri</Button></Link>
+        </ServiceCard>
+        <ServiceCard icon={MailCheck} name="E-posta doğrulama" status={configured ? "active" : "not_connected"} statusLabel={configured ? "Instantly üzerinden" : "Instantly gerekli"} desc="Ayrı servis yok: aktarım sırasında isteğe bağlı olarak Instantly verify_leads_on_import kullanılır (Instantly kredisi harcayabilir). Kaynak dosyadaki e-posta durumu da saklanır." />
+        <ServiceCard icon={FileSpreadsheet} name="LeadMash" status="active" statusLabel="Manuel CSV/XLSX" desc="API gerekmez. Apollo URL'ini LeadMash'e yapıştırıp indirdiğin dosyayı içe aktarırsın.">
+          <Link href="/leadmash"><Button size="sm" variant="outline">LeadMash içe aktarımları</Button></Link>
+        </ServiceCard>
+      </div>
 
-      <Card>
+      <Card id="instantly" className="scroll-mt-20">
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-          <CardTitle>Instantly API V2 — senkronizasyon yöntemi: <Badge tone="blue">API Polling</Badge></CardTitle>
+          <CardTitle>Instantly API V2 · senkronizasyon yöntemi: <Badge tone="teal">API polling</Badge></CardTitle>
           <StatusBadge status={!configured ? "not_connected" : inst?.status ?? "not_connected"} />
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
           <div className="grid gap-2 md:grid-cols-4">
-            <Info k="API Key" v={configured ? "Tanımlı (INSTANTLY_API_KEY, server-side)" : "Tanımlı değil"} />
+            <Info k="API anahtarı" v={configured ? "Tanımlı (sunucu tarafında)" : "Tanımlı değil"} />
             <Info k="Otomatik senkronizasyon" v={autoSync ? "Açık" : "Duraklatıldı"} />
             <Info k="API istekleri (24 saat)" v={String(requests24h)} />
-            <Info k="Rate limit (24 saat)" v={limited24h ? `${limited24h} kez 429 — otomatik bekleme uygulandı` : "429 yok"} />
+            <Info k="Rate limit (24 saat)" v={limited24h ? `${limited24h} kez 429; otomatik bekleme uygulandı` : "429 yok"} />
             <Info k="Bekleyen Instantly işleri" v={String(pendingJobs ?? 0)} />
             <Info k="Başarısız Instantly işleri" v={String(failedJobs ?? 0)} />
             <Info k="Son kontrol" v={fmtDate(inst?.last_checked_at)} />
@@ -65,27 +95,27 @@ export default async function Integrations() {
           {inst?.last_error && <Notice tone="red">{inst.last_error}</Notice>}
           {configured && (
             <div className="flex flex-wrap gap-2">
-              <form action={testInstantly}><Button size="sm" variant="outline">Test API Connection</Button></form>
-              <form action={startInstantlySync}><Button size="sm">Start Initial Sync</Button></form>
-              <form action={syncInstantlyNow}><Button size="sm" variant="outline">Sync Now</Button></form>
-              <form action={resumeFailedSync}><Button size="sm" variant="outline" disabled={!errored.length && !failedJobs}>Resume Failed Sync</Button></form>
-              <form action={setAutoSync}><input type="hidden" name="enabled" value={autoSync ? "false" : "true"} /><Button size="sm" variant="outline">{autoSync ? "Pause Auto Sync" : "Resume Auto Sync"}</Button></form>
-              <Link href="/sync"><Button size="sm" variant="ghost">View Sync History →</Button></Link>
+              <form action={testInstantly}><Button size="sm" variant="outline" successText="Bağlantı testi tamamlandı">Bağlantıyı test et</Button></form>
+              <form action={startInstantlySync}><Button size="sm" successText="İlk senkronizasyon başlatıldı">İlk senkronizasyonu başlat</Button></form>
+              <form action={syncInstantlyNow}><Button size="sm" variant="outline" successText="Senkronizasyon kuyruğa alındı">Şimdi senkronize et</Button></form>
+              <form action={resumeFailedSync}><Button size="sm" variant="outline" disabled={!errored.length && !failedJobs} successText="Başarısız işler yeniden kuyruğa alındı">Başarısızları sürdür</Button></form>
+              <form action={setAutoSync}><input type="hidden" name="enabled" value={autoSync ? "false" : "true"} /><Button size="sm" variant="outline">{autoSync ? "Otomatik senkronizasyonu duraklat" : "Otomatik senkronizasyonu sürdür"}</Button></form>
+              <Link href="/sync"><Button size="sm" variant="ghost">Senkronizasyon geçmişi →</Button></Link>
             </div>
           )}
           {configured && (
-            <form action={fullResync} className="flex items-center gap-2 text-xs"><label className="flex items-center gap-1"><input type="checkbox" name="confirm" value="yes" /> Tüm cursor&apos;ları sıfırla ve her şeyi yeniden oku (veri silinmez)</label><Button size="sm" variant="ghost">Full Resync</Button></form>
+            <form action={fullResync} className="flex items-center gap-2 text-xs"><label className="flex items-center gap-1"><input type="checkbox" name="confirm" value="yes" /> Tüm cursor&apos;ları sıfırla ve her şeyi yeniden oku (veri silinmez)</label><Button size="sm" variant="ghost">Tam yeniden senkronizasyon</Button></form>
           )}
 
           <div>
             <div className="mb-1 text-xs font-semibold uppercase text-muted-foreground">API izinleri / erişilebilir endpointler</div>
-            {!caps?.length ? <div className="text-xs text-muted-foreground">Henüz test edilmedi — &quot;Test API Connection&quot;a basın.</div> : (
+            {!caps?.length ? <div className="text-xs text-muted-foreground">Henüz test edilmedi; &quot;Bağlantıyı test et&quot; butonuna bas.</div> : (
               <Table><thead><tr><Th>Veri</Th><Th>Endpoint</Th><Th>Durum</Th><Th>HTTP</Th><Th>Kontrol</Th></tr></thead><tbody>{caps.map((c) => (
                 <tr key={c.capability}><Td className="text-xs">{CAP_LABEL[c.capability] ?? c.capability}</Td><Td className="font-mono text-[11px]">{c.endpoint}</Td>
                   <Td><StatusBadge status={c.status === "available" ? "ok" : c.status === "not_used" ? "paused" : "error"} /> <span className="text-xs">{c.status}</span></Td><Td>{c.http_status}</Td><Td className="text-xs">{fmtDate(c.checked_at)}</Td></tr>))}
                 <tr><Td className="text-xs">Lead ekleme / kampanya oluşturma</Td><Td className="font-mono text-[11px]">POST /leads/add, POST /campaigns</Td><Td className="text-xs text-muted-foreground" colSpan={3}>Yan etkisi olduğu için test edilmez; ilk onaylı aktarımda doğrulanır.</Td></tr>
               </tbody></Table>)}
-            <p className="mt-1 text-[11px] text-muted-foreground">403 = anahtarın bu scope&apos;u yok · 402 = ücretli plan gerekli · 401 = anahtar geçersiz. Erişilemeyen veriler uygulamada &quot;unavailable&quot; görünür.</p>
+            <p className="mt-1 text-[11px] text-muted-foreground">403 = anahtarın bu scope&apos;u yok · 402 = ücretli plan gerekli · 401 = anahtar geçersiz. Erişilemeyen veriler uygulamada &quot;—&quot; olarak görünür.</p>
           </div>
 
           <div>
@@ -97,7 +127,7 @@ export default async function Integrations() {
                 return (
                   <tr key={r.jobType}><Td className="text-xs">{r.label}<div className="font-mono text-[10px] text-muted-foreground">{r.jobType}</div></Td>
                     {s ? <Td colSpan={2}><form action={updateSchedule} className="flex items-center gap-2"><input type="hidden" name="id" value={s.id} /><Input name="interval_minutes" type="number" min={5} defaultValue={s.interval_minutes} className="h-8 w-24" /><input type="checkbox" name="enabled" defaultChecked={s.enabled} /><Button size="sm" variant="ghost">Kaydet</Button></form></Td>
-                      : <Td colSpan={2} className="text-xs text-muted-foreground">{r.defaultMinutes} dk (Start Initial Sync ile oluşturulur)</Td>}
+                      : <Td colSpan={2} className="text-xs text-muted-foreground">{r.defaultMinutes} dk (ilk senkronizasyonla oluşturulur)</Td>}
                     <Td className="text-xs">{r.checkpointScope ? fmtDate(c?.last_successful_sync) : "—"}</Td><Td className="text-xs">{fmtDate(s?.next_run_at)}</Td>
                     <Td>{r.checkpointScope ? (stale && s ? <Badge tone="amber">gecikmiş</Badge> : c?.status ? <StatusBadge status={c.status === "completed" ? "ok" : c.status} /> : "—") : ""}</Td><Td></Td></tr>
                 );
@@ -110,12 +140,12 @@ export default async function Integrations() {
             <div className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Kampanya lead checkpoint&apos;leri ({leadCps.length})</div>
             {!leadCps.length ? <div className="text-xs text-muted-foreground">—</div> : (
               <Table><thead><tr><Th>Scope</Th><Th>Durum</Th><Th>İşlenen</Th><Th>Son başarılı</Th><Th>Deneme</Th><Th>Hata</Th></tr></thead><tbody>{leadCps.slice(0, 20).map((c) => (
-                <tr key={c.id}><Td className="font-mono text-[11px]">{c.scope}</Td><Td><StatusBadge status={c.status === "completed" ? "ok" : c.status} /></Td><Td>{c.items_processed}</Td><Td className="text-xs">{fmtDate(c.last_successful_sync)}</Td><Td>{c.retry_count}</Td><Td className="max-w-xs truncate text-xs text-red-600">{c.last_error}</Td></tr>))}</tbody></Table>)}
+                <tr key={c.id}><Td className="font-mono text-[11px]">{c.scope}</Td><Td><StatusBadge status={c.status === "completed" ? "ok" : c.status} /></Td><Td>{c.items_processed}</Td><Td className="text-xs">{fmtDate(c.last_successful_sync)}</Td><Td>{c.retry_count}</Td><Td className="max-w-xs truncate text-xs text-error">{c.last_error}</Td></tr>))}</tbody></Table>)}
           </div>
-          {!!runs?.length && <div><div className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Son senkronizasyon hataları</div>{runs.map((r, i) => <div key={i} className="text-xs"><b>{r.resource_type}</b> {fmtDate(r.started_at)} — <span className="text-red-600">{r.error}</span></div>)}</div>}
+          {!!runs?.length && <div><div className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Son senkronizasyon hataları</div>{runs.map((r, i) => <div key={i} className="text-xs"><b>{r.resource_type}</b> {fmtDate(r.started_at)} — <span className="text-error">{r.error}</span></div>)}</div>}
 
           <details className="rounded border border-border p-2 text-xs">
-            <summary className="cursor-pointer">Gelişmiş: Webhook (opsiyonel — Instantly planınız destekliyorsa)</summary>
+            <summary className="cursor-pointer">Gelişmiş: Webhook (opsiyonel, Instantly planın destekliyorsa)</summary>
             <p className="mt-2 text-muted-foreground">Uygulama webhook olmadan tamamen çalışır. Planınız webhook içeriyorsa olaylar ek olarak anında işlenebilir (WebhookSyncProvider).</p>
             <form action={registerInstantlyWebhook} className="mt-2"><Button size="sm" variant="outline" disabled={!env.instantlyWebhookSecret || !env.appUrl}>Webhook kaydet</Button></form>
           </details>
@@ -130,8 +160,6 @@ export default async function Integrations() {
               <CardContent className="space-y-1 text-xs text-muted-foreground"><div>Env: <code>{p.env}</code></div><div>{p.where}</div></CardContent></Card>
           );
         })}
-        <Card><CardHeader className="flex-row items-center justify-between"><CardTitle>LeadMash</CardTitle><Badge tone="blue">manuel CSV/XLSX</Badge></CardHeader>
-          <CardContent className="text-xs text-muted-foreground">API gerekmez. Apollo URL&apos;ini LeadMash&apos;e yapıştırıp indirdiğiniz dosyayı <Link className="underline" href="/leadmash">LeadMash Imports</Link> sayfasından yükleyin.</CardContent></Card>
       </div>
     </div>
   );

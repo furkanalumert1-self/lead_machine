@@ -13,7 +13,7 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ t
   const { sb, workspaceId } = await requireSession();
   return (
     <div className="space-y-4">
-      <PageHeader title="Job History & Logs" description="Kalıcı iş kuyruğu: retry (üstel bekleme), checkpoint ile devam, dead-letter. Denetim kaydı (audit log) değiştirilemez." />
+      <PageHeader title="İş Geçmişi ve Loglar" description="Kalıcı iş kuyruğu: retry (üstel bekleme), checkpoint ile devam, dead-letter. Denetim kaydı (audit log) değiştirilemez." />
       <Tabs base="/jobs" active={tab} tabs={[{ key: "jobs", label: "İşler" }, { key: "logs", label: "Loglar" }, { key: "audit", label: "Denetim kaydı" }]} />
       {tab === "jobs" && <JobList status={sp.status} ws={workspaceId} />}
       {tab === "logs" && <Logs ws={workspaceId} job={sp.job} />}

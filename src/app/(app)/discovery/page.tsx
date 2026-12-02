@@ -27,7 +27,7 @@ export default async function DiscoveryHistory({ searchParams }: { searchParams:
   const apiAvailable = isConfigured("apollo") || isConfigured("prospeo");
   return (
     <div className="space-y-4">
-      <PageHeader title="Discovery History" description="Öneri → Apollo URL → LeadMash CSV → araştırma adımlarının zaman çizelgesi." actions={<Link href="/apollo"><Button size="sm">Apollo URL Builder</Button></Link>} />
+      <PageHeader title="Keşif Geçmişi" description="Öneri → Apollo URL → LeadMash CSV → araştırma adımlarının zaman çizelgesi." actions={<Link href="/apollo"><Button size="sm">Apollo URL Builder</Button></Link>} />
       <Card><CardHeader><CardTitle>Zaman çizelgesi</CardTitle></CardHeader><CardContent>
         {!ev.length ? <div className="text-sm text-muted-foreground">Henüz keşif aktivitesi yok.</div> : <Table><thead><tr><Th>Tarih</Th><Th>Tür</Th><Th>Kayıt</Th><Th>Durum</Th><Th>Detay</Th></tr></thead>
           <tbody>{ev.map((e, i) => <tr key={i}><Td className="text-xs">{fmtDate(e.at)}</Td><Td><Badge>{e.kind}</Badge></Td><Td>{e.href ? <Link href={e.href} className="hover:underline">{e.title}</Link> : e.title}</Td><Td>{e.status && <StatusBadge status={e.status} />}</Td><Td className="text-xs text-muted-foreground">{e.detail}</Td></tr>)}</tbody></Table>}

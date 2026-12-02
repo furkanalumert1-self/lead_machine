@@ -41,9 +41,9 @@ export default async function ApolloPage({ searchParams }: { searchParams: Promi
 
   return (
     <div>
-      <PageHeader title="Apollo URL Builder" description="Apollo API anahtarı gerekmez. AI yalnızca yapılandırılmış filtre önerir; URL deterministik olarak üretilir ve docs/apollo-url-rules.md kurallarına göre doğrulanır." />
+      <PageHeader eyebrow="Kaynaklar" title="Apollo URL Oluşturucu" description="Apollo API anahtarı gerekmez. AI yalnızca filtre önerir; URL tarayıcıda deterministik olarak üretilir ve Apollo URL kurallarına göre doğrulanır." />
       <ApolloBuilder products={products ?? []} companies={[...companies.values()]} initial={initial}
-        campaigns={(camps ?? []).map((c) => { const m = (Array.isArray(c.campaign_metrics) ? c.campaign_metrics[0] : c.campaign_metrics) as { contacted_count: number | null; positive_reply_count: number | null } | null; return { id: c.id, label: c.name, hint: `${c.status} · contacted ${m?.contacted_count ?? "unavailable"} · olumlu ${m?.positive_reply_count ?? "unavailable"}` }; })} />
+        campaigns={(camps ?? []).map((c) => { const m = (Array.isArray(c.campaign_metrics) ? c.campaign_metrics[0] : c.campaign_metrics) as { contacted_count: number | null; positive_reply_count: number | null } | null; return { id: c.id, label: c.name, hint: `${c.status} · iletişim ${m?.contacted_count ?? "yok"} · olumlu ${m?.positive_reply_count ?? "yok"}` }; })} />
     </div>
   );
 }

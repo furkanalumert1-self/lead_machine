@@ -18,7 +18,7 @@ export default async function SavedSearches({ searchParams }: { searchParams: Pr
   const mm = new Map((metrics ?? []).map((m) => [m.search_id, m]));
   return (
     <div>
-      <PageHeader title="Saved Searches" description="Kaydedilen tüm Apollo URL'leri, versiyonları ve her aramanın lead → kampanya → toplantı dönüşümü." actions={<Link href="/apollo"><Button size="sm">+ Yeni arama</Button></Link>} />
+      <PageHeader title="Kayıtlı Aramalar" description="Kaydedilen tüm Apollo URL'leri, versiyonları ve her aramanın lead → kampanya → toplantı dönüşümü." actions={<Link href="/apollo"><Button size="sm">+ Yeni arama</Button></Link>} />
       <Form action="/searches" className="mb-3 flex gap-2"><Select name="product" defaultValue={sp.product ?? ""}><option value="">Tüm ürünler</option>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
         <Select name="status" defaultValue={sp.status ?? "active"}><option value="active">Aktif</option><option value="archived">Arşiv</option></Select><Button size="sm" variant="outline">Filtrele</Button></Form>
       {!data?.length ? <Empty>Henüz kayıtlı arama yok. Apollo URL Builder&apos;dan oluşturun.</Empty> : (

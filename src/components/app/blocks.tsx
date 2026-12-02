@@ -143,3 +143,24 @@ export function Initials({ name }: { name: string | null | undefined }) {
   const t = (name ?? "?").trim().split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase() || "?";
   return <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent-soft text-[11px] font-bold text-accent-foreground" aria-hidden>{t}</span>;
 }
+
+/** Horizontal stepper (wizard progress). Steps before `current` are done. Optional href per step. */
+export function Stepper({ steps, current }: { steps: Array<{ label: string; href?: string }>; current: number }) {
+  return (
+    <ol className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-2" aria-label="Adımlar">
+      {steps.map((s, i) => {
+        const state = i < current ? "done" : i === current ? "current" : "todo";
+        const inner = (<>
+          <span className={cn("grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold tabular",
+            state === "done" ? "bg-primary text-primary-foreground" : state === "current" ? "bg-accent-soft text-accent-foreground ring-2 ring-primary" : "bg-muted text-muted-foreground")}>
+            {state === "done" ? <CheckCircle2 size={14} /> : i + 1}</span>
+          <span className={cn("text-[13px]", state === "current" ? "font-semibold text-foreground" : "text-muted-foreground")}>{s.label}</span></>);
+        return (
+          <li key={i} className="flex items-center gap-2" aria-current={state === "current" ? "step" : undefined}>
+            {s.href && state === "done" ? <Link href={s.href} className="flex items-center gap-2 hover:underline">{inner}</Link> : <span className="flex items-center gap-2">{inner}</span>}
+            {i < steps.length - 1 && <span className={cn("h-px w-6 sm:w-10", i < current ? "bg-primary" : "bg-border")} aria-hidden />}
+          </li>);
+      })}
+    </ol>
+  );
+}

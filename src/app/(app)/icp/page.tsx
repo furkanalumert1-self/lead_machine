@@ -26,7 +26,7 @@ export default async function Icp({ searchParams }: { searchParams: Promise<{ pr
   const j = (v: unknown): string => (Array.isArray(v) ? v.join(", ") : v == null ? "" : String(v));
   return (
     <div className="space-y-4">
-      <PageHeader title="ICP Profiles" description="Her ürün için bağımsız ve versiyonlu ICP. AI önerileri onayınız olmadan aktif olmaz." actions={
+      <PageHeader title="ICP Profilleri" description="Her ürün için bağımsız ve versiyonlu ICP. AI önerileri onayınız olmadan aktif olmaz." actions={
         <Form action="/icp" className="flex gap-2"><Select name="product" defaultValue={productId}>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select><Button size="sm" variant="outline">Seç</Button></Form>} />
       <Card><CardHeader className="flex-row items-center justify-between"><CardTitle>Versiyonlar</CardTitle>
         <form action={requestIcpRecommendation}><input type="hidden" name="product_id" value={productId} /><Button size="sm" variant="outline">Kampanya sonuçlarından öneri üret</Button></form></CardHeader>

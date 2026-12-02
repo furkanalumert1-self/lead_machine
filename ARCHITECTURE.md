@@ -5,6 +5,13 @@
 > deterministic Apollo URL generator. Apollo/Prospeo API adapters and the webhook route remain in the code as
 > **optional** modules that are disabled when their keys are absent.
 
+> **Update (performance + premium UI, 2026-12-02).** Session is verified once in `src/middleware.ts`, which forwards trusted
+> `x-cli-*` headers (client-supplied copies are stripped); workspace defaults are bootstrapped once a day via the
+> `ensure_workspace_defaults()` RPC. RLS uses the set-based `workspace_id in (select user_workspace_ids())` form.
+> The dashboard reads `dashboard_summary()` / `dashboard_series()` RPCs. Functions run in Vercel `fra1`.
+> UI: persistent client `AppShell`, `loading.tsx`/`error.tsx`, `Link`/`next/form` navigation, URL-driven list state with
+> debounced search and a lazily loaded detail drawer (`/api/leads/[id]`). See PERFORMANCE_OPTIMIZATION.md and UI_UX_DESIGN_SYSTEM.md.
+
 ## End-to-end flow (current)
 
 ```

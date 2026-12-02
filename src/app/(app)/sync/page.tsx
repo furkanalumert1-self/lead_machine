@@ -14,7 +14,7 @@ export default async function SyncHistory({ searchParams }: { searchParams: Prom
   const { data } = await q;
   return (
     <div>
-      <PageHeader title="Sync History" description="Instantly API polling çalışmalarının geçmişi: işlenen/yeni/güncellenen kayıt, istek sayısı ve 429 (rate limit) sayısı." />
+      <PageHeader title="Senkronizasyon Geçmişi" description="Instantly API polling çalışmalarının geçmişi: işlenen/yeni/güncellenen kayıt, istek sayısı ve 429 (rate limit) sayısı." />
       <Form action="/sync" className="mb-3 flex gap-2">
         <Select name="resource" defaultValue={sp.resource ?? ""}><option value="">Tüm kaynaklar</option>{["capabilities", "campaigns", "campaign_leads", "replies", "bounces_unsubscribes", "analytics"].map((r) => <option key={r}>{r}</option>)}</Select>
         <Select name="status" defaultValue={sp.status ?? ""}><option value="">Tüm durumlar</option>{["running", "succeeded", "partial", "failed"].map((r) => <option key={r}>{r}</option>)}</Select>

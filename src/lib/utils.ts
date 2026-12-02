@@ -5,7 +5,7 @@ export function fmtDate(d: string | null | undefined, locale = "tr") {
   if (!d) return "—";
   return new Date(d).toLocaleString(locale === "tr" ? "tr-TR" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
 }
-export function pct(v: number | null | undefined) { return v == null ? "unavailable" : `${v.toFixed(1)}%`; }
+export function pct(v: number | null | undefined) { return v == null ? "—" : `%${v.toFixed(1)}`; }
 export function ratio(a: number | null | undefined, b: number | null | undefined) {
   if (a == null || b == null || !b) return null;
   return (a / b) * 100;

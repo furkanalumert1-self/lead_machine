@@ -1,7 +1,9 @@
-import Form from "next/form";
 import Link from "next/link";
 import { requireSession } from "@/lib/session";
-import { PageHeader, Card, CardHeader, CardTitle, CardContent, Tabs, Table, Th, Td, StatusBadge, Badge, Button, Input, Select, Empty } from "@/components/ui";
+import { PageHeader, Card, CardHeader, CardTitle, CardContent, Tabs, Table, Td, StatusBadge, Badge, Button, Input, Select, Empty, Notice } from "@/components/ui";
+import { ListProvider, FilterSelect, PendingArea } from "@/components/app/table-tools";
+import { LeadScore, Initials } from "@/components/app/blocks";
+import { CheckCircle2, XCircle, AlertTriangle, HelpCircle, ArrowRight } from "lucide-react";
 import { fmtDate } from "@/lib/utils";
 import { CATEGORY_LABELS_TR } from "@/lib/signals/category";
 import { reviewDecision, editVariable, setSegment, setCompanyCategory } from "../actions";
@@ -9,8 +11,8 @@ import { reviewDecision, editVariable, setSegment, setCompanyCategory } from "..
 export const dynamic = "force-dynamic";
 
 const BUCKETS = [
-  ["ready_for_approval", "Ready for approval"], ["needs_research", "Needs research"], ["low_confidence", "Low confidence"], ["invalid_email", "Invalid email"],
-  ["duplicate", "Duplicate"], ["previously_contacted", "Previously contacted"], ["excluded", "Excluded"], ["approved", "Approved"], ["rejected", "Rejected"],
+  ["ready_for_approval", "Onaya hazır"], ["needs_research", "Ek araştırma"], ["low_confidence", "Düşük güven"], ["invalid_email", "Geçersiz e-posta"],
+  ["duplicate", "Duplicate"], ["previously_contacted", "Önceden iletişim"], ["excluded", "Hariç tutulan"], ["approved", "Onaylanan"], ["rejected", "Reddedilen"],
 ] as const;
 
 export default async function Review({ searchParams }: { searchParams: Promise<{ tab?: string; item?: string; product?: string; page?: string }> }) {
@@ -29,45 +31,54 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
   if (sp.product) q = q.eq("product_id", sp.product);
   const { data: rows } = await q;
   const base = `/review?${sp.product ? `product=${sp.product}&` : ""}`;
+  const ids = (rows ?? []).map((r) => r.id);
+  const idx = sp.item ? ids.indexOf(sp.item) : -1;
+  const nextId = idx >= 0 ? ids[idx + 1] ?? ids[idx - 1] : undefined;
+  const itemUrl = (id: string) => `${base}tab=${tab}${page > 1 ? `&page=${page}` : ""}&item=${id}`;
+  const nextUrl = nextId ? itemUrl(nextId) : `${base}tab=${tab}`;
   return (
-    <div>
-      <PageHeader title="Review Queue" description="Araştırması tamamlanan leadler burada incelenir. Unsubscribe, hard bounce ve zorunlu suppression kayıtları onaylanamaz." actions={
-        <Form action="/review" className="flex gap-2"><input type="hidden" name="tab" value={tab} /><Select name="product" defaultValue={sp.product ?? ""}><option value="">Tüm ürünler</option>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select><Button size="sm" variant="outline">Filtrele</Button></Form>} />
+    <ListProvider>
+      <PageHeader eyebrow="Kalite" title="Onay Kuyruğu" description="Araştırması tamamlanan leadler burada incelenir. Abonelikten çıkan, hard bounce ve zorunlu suppression kayıtları onaylanamaz." actions={
+        <FilterSelect param="product" placeholder="Tüm ürünler" options={(products ?? []).map((p) => ({ value: p.id, label: p.name }))} />} />
       <Tabs base={base.slice(0, -1)} active={tab} tabs={BUCKETS.map(([k, l], i) => ({ key: k, label: l, count: counts[i] }))} />
-      <div className="grid gap-4 xl:grid-cols-5">
+      <PendingArea className="grid gap-4 xl:grid-cols-5">
         <div className="xl:col-span-2">
-          {!rows?.length ? <Empty>Bu sekmede kayıt yok.</Empty> : (
+          {!rows?.length ? <Empty title="Bu sekmede kayıt yok">Yeni araştırmalar tamamlandıkça leadler burada görünür.</Empty> : (
             <form action={reviewDecision}>
-              <div className="mb-2 flex flex-wrap gap-2">
-                <Button size="sm" name="decision" value="approve">Seçilenleri onayla</Button>
+              <div className="sticky top-16 z-10 mb-2 flex flex-wrap gap-2 rounded-[12px] border border-border bg-card/95 p-2 backdrop-blur">
+                <Button size="sm" name="decision" value="approve" successText="Seçilenler onaylandı">Seçilenleri onayla</Button>
                 <Button size="sm" variant="destructive" name="decision" value="reject">Reddet</Button>
                 <Button size="sm" variant="outline" name="decision" value="reresearch">Yeniden araştır</Button>
                 <Button size="sm" variant="ghost" name="decision" value="exclude_contact">Kişiyi hariç tut</Button>
                 <Button size="sm" variant="ghost" name="decision" value="exclude_company">Firmayı hariç tut</Button>
               </div>
               <p className="mb-2 text-[11px] text-muted-foreground">Excluded / invalid email kayıtları toplu onayla onaylanamaz. Büyük listelerde Campaign Builder&apos;daki 20 kayıtlık rastgele örnekle kontrol edin.</p>
-              <Card><Table><thead><tr><Th><span title="tümünü seç">✓</span></Th><Th>Lead</Th><Th>Skor</Th><Th>Neden</Th></tr></thead>
-                <tbody>{rows.map((r) => {
+              <Card className="divide-y divide-border">{rows.map((r) => {
                   const ct = r.contacts as unknown as { full_name: string; primary_email: string; job_title: string; lead_score: number; segment: string } | null;
                   const co = r.companies as unknown as { brand_name: string; legal_name: string; domain: string; category: string } | null;
-                  return (<tr key={r.id} className={sp.item === r.id ? "bg-muted" : ""}>
-                    <Td><input type="checkbox" name="ids" value={r.id} /></Td>
-                    <Td><Link className="font-medium hover:underline" href={`${base}tab=${tab}&item=${r.id}`}>{co?.brand_name ?? co?.legal_name ?? co?.domain}</Link><div className="text-xs text-muted-foreground">{ct?.full_name} · {ct?.job_title}</div><div className="text-xs text-muted-foreground">{ct?.primary_email}</div></Td>
-                    <Td>{ct?.lead_score ?? "—"} {ct?.segment && <StatusBadge status={ct.segment} />}</Td>
-                    <Td className="max-w-56 text-xs text-muted-foreground">{(r.reasons as string[]).slice(0, 3).join(" · ")}</Td>
-                  </tr>);
-                })}</tbody></Table></Card>
-              <div className="mt-2 flex gap-3 text-sm">{page > 1 && <Link className="underline" href={`${base}tab=${tab}&page=${page - 1}`}>← Önceki</Link>}{rows.length === size && <Link className="underline" href={`${base}tab=${tab}&page=${page + 1}`}>Sonraki →</Link>}</div>
+                  const active = sp.item === r.id;
+                  return (<div key={r.id} className={`flex items-start gap-3 px-3 py-3 transition-colors ${active ? "bg-accent-soft/60 shadow-[inset_3px_0_0_var(--color-primary)]" : "hover:bg-muted/60"}`}>
+                    <input type="checkbox" name="ids" value={r.id} aria-label="Seç" className="mt-2.5 size-4 accent-[var(--color-primary)]" />
+                    <Link scroll={false} href={itemUrl(r.id)} className="flex min-w-0 flex-1 items-start gap-3">
+                      <Initials name={co?.brand_name ?? co?.legal_name ?? co?.domain} />
+                      <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold">{co?.brand_name ?? co?.legal_name ?? co?.domain ?? "—"}</span>
+                        <span className="block truncate text-xs text-muted-foreground">{ct?.full_name ?? "—"} · {ct?.job_title ?? "—"}</span>
+                        <span className="mt-1 block truncate text-[11px] text-muted-foreground">{(r.reasons as string[]).slice(0, 2).join(" · ")}</span></span>
+                      <span className="flex shrink-0 flex-col items-end gap-1"><LeadScore score={ct?.lead_score} />{ct?.segment && <StatusBadge status={ct.segment} />}</span>
+                    </Link>
+                  </div>);
+                })}</Card>
+              <div className="mt-2 flex gap-3 text-sm">{page > 1 && <Link className="text-primary hover:underline" href={`${base}tab=${tab}&page=${page - 1}`}>← Önceki</Link>}{rows.length === size && <Link className="text-primary hover:underline" href={`${base}tab=${tab}&page=${page + 1}`}>Sonraki →</Link>}</div>
             </form>
           )}
         </div>
-        <div className="xl:col-span-3">{sp.item ? <Detail id={sp.item} /> : <Empty>Detayları görmek için soldan bir lead seçin.</Empty>}</div>
-      </div>
-    </div>
+        <div className="xl:col-span-3">{sp.item ? <Detail id={sp.item} nextUrl={nextUrl} position={idx >= 0 ? `${idx + 1} / ${ids.length}` : undefined} /> : <Empty title="Bir lead seç">Detayları, kanıtları ve kalite kontrollerini görmek için soldan bir lead seç.</Empty>}</div>
+      </PendingArea>
+    </ListProvider>
   );
 }
 
-async function Detail({ id }: { id: string }) {
+async function Detail({ id, nextUrl, position }: { id: string; nextUrl: string; position?: string }) {
   const { sb } = await requireSession();
   const { data: r } = await sb.from("review_queue").select("*, products(name, id)").eq("id", id).single();
   if (!r) return <Empty>Bulunamadı.</Empty>;
@@ -95,7 +106,7 @@ async function Detail({ id }: { id: string }) {
           <div><b>{c?.full_name}</b> · {c?.job_title} · {c?.persona_role ?? "?"}</div>
           <div className="text-xs">{(c?.contact_emails ?? []).map((e: { email: string; verification_status: string; verified_at: string }) => <div key={e.email}>{e.email} <StatusBadge status={e.verification_status} /> {fmtDate(e.verified_at)}</div>)}</div>
           <div className="text-xs">Hitap: {c?.salutation}</div>
-          <div className="pt-1">Skor: <b>{score?.total ?? "—"}</b> <StatusBadge status={c?.segment} /> {score?.research_incomplete && <Badge tone="amber">research incomplete</Badge>}</div>
+          <div className="pt-1">Skor: <b>{score?.total ?? "—"}</b> <StatusBadge status={c?.segment} /> {score?.research_incomplete && <Badge tone="amber">araştırma eksik</Badge>}</div>
           <form action={setSegment} className="flex gap-1"><input type="hidden" name="contact_id" value={c?.id} /><Select name="segment" defaultValue={c?.segment ?? ""}><option>A</option><option>B</option><option>C</option></Select><Button size="sm" variant="ghost">Segmenti değiştir</Button></form>
           <div className="text-xs text-muted-foreground">Önerilen ürün: {(r.products as { name: string } | null)?.name}</div>
           <div className="text-xs">Önceki kampanyalar: {(memberships ?? []).map((m, i) => <span key={i}>{(m.campaigns as unknown as { name: string } | null)?.name} ({m.status}) </span>) || "yok"}</div>
@@ -114,17 +125,21 @@ async function Detail({ id }: { id: string }) {
           </div>))}
       </CardContent></Card>
       <Card><CardHeader><CardTitle>Kalite kontrolleri</CardTitle></CardHeader><CardContent>
-        <Table><tbody>{((r.qc_checks ?? []) as Array<{ id: string; label: string; pass: boolean | null; detail?: string; blocking: boolean }>).map((q) => <tr key={q.id}><Td>{q.pass === true ? "✅" : q.pass === false ? (q.blocking ? "⛔" : "⚠️") : "❔"}</Td><Td>{q.label}</Td><Td className="text-xs text-muted-foreground">{q.detail}</Td></tr>)}</tbody></Table>
+        <Table><tbody>{((r.qc_checks ?? []) as Array<{ id: string; label: string; pass: boolean | null; detail?: string; blocking: boolean }>).map((q) => <tr key={q.id}><Td className="w-8">{q.pass === true ? <CheckCircle2 size={16} className="text-success" aria-label="geçti" /> : q.pass === false ? (q.blocking ? <XCircle size={16} className="text-error" aria-label="engelleyici" /> : <AlertTriangle size={16} className="text-warning" aria-label="uyarı" />) : <HelpCircle size={16} className="text-muted-foreground" aria-label="bilinmiyor" />}</Td><Td>{q.label}</Td><Td className="text-xs text-muted-foreground">{q.detail}</Td></tr>)}</tbody></Table>
       </CardContent></Card>
       <Card><CardHeader><CardTitle>Sinyaller</CardTitle></CardHeader><CardContent>
         <Table><tbody>{(sigs ?? []).map((s) => <tr key={s.id}><Td className="font-mono text-xs">{s.signal_type}</Td><Td><StatusBadge status={s.status} /></Td><Td className="text-xs">{s.detected_value}</Td><Td className="max-w-sm text-xs text-muted-foreground">{s.evidence_snippet}</Td></tr>)}</tbody></Table>
       </CardContent></Card>
-      <form action={reviewDecision} className="flex gap-2"><input type="hidden" name="ids" value={r.id} />
-        <Button name="decision" value="approve" disabled={["excluded", "invalid_email"].includes(r.bucket)}>Onayla</Button>
-        <Button variant="destructive" name="decision" value="reject">Reddet</Button>
-        <Button variant="outline" name="decision" value="reresearch">Re-research</Button>
-        <Button variant="ghost" name="decision" value="exclude_contact">Exclude contact</Button>
-        <Button variant="ghost" name="decision" value="exclude_company">Exclude company</Button></form>
+      {["excluded", "invalid_email"].includes(r.bucket) && <Notice tone="amber">Bu kayıt suppression veya geçersiz e-posta nedeniyle onaylanamaz.</Notice>}
+      <form action={reviewDecision} className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-[14px] border border-border bg-card/95 p-3 shadow-pop backdrop-blur">
+        <input type="hidden" name="ids" value={r.id} /><input type="hidden" name="next_url" value={nextUrl} />
+        <Button variant="gradient" name="decision" value="approve" disabled={["excluded", "invalid_email"].includes(r.bucket)} successText="Onaylandı">Onayla ve sonrakine geç <ArrowRight size={15} /></Button>
+        <Button variant="destructive" name="decision" value="reject" successText="Reddedildi">Reddet</Button>
+        <Button variant="outline" name="decision" value="reresearch" successText="Yeniden araştırma kuyruğa alındı">Yeniden araştır</Button>
+        <Button variant="ghost" name="decision" value="exclude_contact" successText="Kişi hariç tutuldu">Kişiyi hariç tut</Button>
+        <Button variant="ghost" name="decision" value="exclude_company" successText="Firma hariç tutuldu">Firmayı hariç tut</Button>
+        {position && <span className="ml-auto text-xs tabular text-muted-foreground">{position}</span>}
+      </form>
     </div>
   );
 }

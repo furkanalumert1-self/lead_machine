@@ -24,7 +24,7 @@ export default async function Usage() {
   const apify = agg.get("apify")?.cost ?? 0;
   return (
     <div className="space-y-4">
-      <PageHeader title="API Usage & Cost" description="Bu ay. Instantly API istekleri ücretsizdir (aboneliğinize dahil) ancak sayılır. Apollo URL Builder ve LeadMash importu API maliyeti oluşturmaz." />
+      <PageHeader title="API Kullanımı ve Maliyet" description="Bu ay. Instantly API istekleri ücretsizdir (aboneliğinize dahil) ancak sayılır. Apollo URL Builder ve LeadMash importu API maliyeti oluşturmaz." />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Toplam maliyet (bu ay)" value={usd(total)} />
         <Stat label="Araştırılan firma başına (Apify)" value={researched ? usd(apify / researched) : "—"} hint={`${researched ?? 0} firma`} />

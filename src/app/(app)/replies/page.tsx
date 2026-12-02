@@ -19,7 +19,7 @@ export default async function Replies({ searchParams }: { searchParams: Promise<
   const { count: lowConf } = await sb.from("replies").select("id", { count: "exact", head: true }).eq("workspace_id", workspaceId).lt("current_confidence", 0.7).eq("manually_classified", false);
   return (
     <div className="space-y-4">
-      <PageHeader title="Reply Intelligence" description="Yanıtlar kurallarla sınıflandırılır; düşük güvenli olanlar LLM'e, ardından manuel incelemeye gider. Toplam yanıt ile olumlu yanıt ayrı tutulur; otomatik yanıtlar ayrı gösterilir." />
+      <PageHeader title="Yanıt Analizi" description="Yanıtlar kurallarla sınıflandırılır; düşük güvenli olanlar LLM'e, ardından manuel incelemeye gider. Toplam yanıt ile olumlu yanıt ayrı tutulur; otomatik yanıtlar ayrı gösterilir." />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4"><Stat label="İnsan yanıtları" value={total ?? 0} /><Stat label="Olumlu yanıtlar" value={positive ?? 0} hint="positive/interested/meeting/sample/pricing/referral" /><Stat label="Otomatik / OOO" value={auto ?? 0} /><Stat label="Düşük güvenli" value={lowConf ?? 0} /></div>
       <Tabs base="/replies" active={tab} tabs={[{ key: "human", label: "Yanıtlar" }, { key: "auto", label: "Otomatik yanıtlar" }, { key: "pipeline", label: "Satış pipeline" }]} />
       {tab === "pipeline" ? <Pipeline /> : <ReplyList auto={tab === "auto"} cat={sp.cat} page={Number(sp.page ?? 1)} campaign={sp.campaign} positive={sp.positive === "1"} />}

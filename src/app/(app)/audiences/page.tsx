@@ -1,7 +1,9 @@
-import Form from "next/form";
 import Link from "next/link";
 import { requireSession } from "@/lib/session";
-import { PageHeader, Card, CardContent, Button, Badge, Empty, Notice, Select, Stat } from "@/components/ui";
+import { PageHeader, Card, CardContent, Button, Badge, Empty, Notice, Tabs } from "@/components/ui";
+import { KpiCard, IconBadge } from "@/components/app/blocks";
+import { ListProvider, FilterSelect } from "@/components/app/table-tools";
+import { Sparkles, Bookmark, Hourglass, CalendarClock, Users, Building2, MapPin, Briefcase, ExternalLink } from "lucide-react";
 import { fmtDate } from "@/lib/utils";
 import { acceptRecommendation, dismissRecommendation, runWeeklyAudienceNow } from "../apollo/actions";
 
@@ -21,37 +23,42 @@ export default async function Audiences({ searchParams }: { searchParams: Promis
     sb.from("scheduled_jobs").select("next_run_at, enabled").eq("workspace_id", workspaceId).eq("job_type", "audience.weekly").maybeSingle(),
   ]);
   return (
-    <div className="space-y-4">
-      <PageHeader title="Audience Recommendations" description="Instantly sonuçlarından ve ürün preset'lerinden üretilen hedef kitle önerileri. Her öneri bir Apollo URL'idir; gerçek leadler yalnızca LeadMash CSV'si yüklendiğinde oluşur."
+    <ListProvider><div className="space-y-4">
+      <PageHeader eyebrow="Kaynaklar" title="Hedef Kitle Önerileri" description="Instantly sonuçlarından ve ürün preset'lerinden üretilen hedef kitle önerileri. Her öneri bir Apollo URL'idir; gerçek leadler yalnızca LeadMash CSV'si yüklendiğinde oluşur."
         actions={<>
-          <form action={runWeeklyAudienceNow}><Button size="sm" variant="outline">Şimdi öneri üret</Button></form>
+          <form action={runWeeklyAudienceNow}><Button size="sm" variant="gradient" successText="Öneri işi kuyruğa alındı">Şimdi öneri üret</Button></form>
           <Link href="/apollo?mode=campaign"><Button size="sm" variant="outline">Kampanyadan üret</Button></Link>
           <Link href="/apollo?mode=reference"><Button size="sm" variant="outline">Referans firmalardan üret</Button></Link>
         </>} />
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Yeni öneriler" value={status === "suggested" ? recs?.length ?? 0 : "—"} />
-        <Stat label="Kayıtlı aramalar" value={saved ?? 0} />
-        <Stat label="LeadMash export bekleyen" value={pendingExports ?? 0} />
-        <Stat label="Haftalık otomasyon" value={weekly?.enabled ? "açık" : "kapalı"} hint={weekly?.next_run_at ? `sonraki: ${fmtDate(weekly.next_run_at)}` : "Instantly senkronizasyonu başlayınca kurulur"} />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <KpiCard icon={Sparkles} label="Yeni öneriler" value={status === "suggested" ? recs?.length ?? 0 : "—"} />
+        <KpiCard icon={Bookmark} label="Kayıtlı aramalar" value={saved ?? 0} href="/searches" />
+        <KpiCard icon={Hourglass} label="LeadMash exportu bekleyen" value={pendingExports ?? 0} href="/leadmash" />
+        <KpiCard icon={CalendarClock} label="Haftalık otomasyon" value={weekly?.enabled ? "Açık" : "Kapalı"} hint={weekly?.next_run_at ? `Sonraki: ${fmtDate(weekly.next_run_at)}` : "Instantly senkronizasyonu başlayınca kurulur"} />
       </div>
-      <Form action="/audiences" className="flex gap-2"><Select name="status" defaultValue={status}><option value="suggested">Yeni</option><option value="accepted">Kabul edilen</option><option value="dismissed">Reddedilen</option></Select>
-        <Select name="product" defaultValue={sp.product ?? ""}><option value="">Tüm ürünler</option>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select><Button size="sm" variant="outline">Filtrele</Button></Form>
-      {!recs?.length ? <Empty>Öneri yok. &quot;Şimdi öneri üret&quot; ile başlatın (işler worker/pg_cron ile çalışır).</Empty> : recs.map((r) => (
-        <Card key={r.id} className={sp.highlight === r.id ? "border-primary" : ""}><CardContent className="space-y-2 p-4">
-          <div className="flex flex-wrap items-center gap-2"><b>{r.title}</b><Badge>{r.source}</Badge><Badge tone="gray">{products?.find((p) => p.id === r.product_id)?.name ?? "—"}</Badge><span className="text-xs text-muted-foreground">{fmtDate(r.created_at)}</span></div>
-          {r.rationale && <p className="text-sm text-muted-foreground">{r.rationale}</p>}
-          <div className="flex flex-wrap gap-1 text-[11px]">{(["personTitles", "qOrganizationKeywordTags", "organizationNumEmployeesRanges", "personLocations"] as const).map((k) => ((r.filters as Record<string, string[]>)[k] ?? []).length ? <span key={k} className="rounded bg-muted px-1.5 py-0.5"><b>{k}</b>: {((r.filters as Record<string, string[]>)[k]).join(", ")}</span> : null)}</div>
-          <div className="truncate font-mono text-[10px] text-muted-foreground" title={r.apollo_url}>{r.apollo_url}</div>
-          {r.status === "suggested" && <div className="flex flex-wrap gap-2">
-            <form action={acceptRecommendation}><input type="hidden" name="id" value={r.id} /><Button size="sm">Kabul et → Saved Search</Button></form>
-            <Link href={`/apollo?rec=${r.id}`}><Button size="sm" variant="outline">Düzenle</Button></Link>
-            <a href={r.apollo_url} target="_blank" rel="noopener noreferrer"><Button size="sm" variant="outline">Open in Apollo ↗</Button></a>
-            <form action={dismissRecommendation}><input type="hidden" name="id" value={r.id} /><Button size="sm" variant="ghost">Reddet</Button></form>
-          </div>}
-          {r.apollo_search_id && <Link className="text-xs underline" href={`/searches/${r.apollo_search_id}`}>Kayıtlı aramaya git →</Link>}
-        </CardContent></Card>
-      ))}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <Tabs base={`/audiences?${sp.product ? `product=${sp.product}&` : ""}`.slice(0, -1)} param="status" active={status} tabs={[{ key: "suggested", label: "Yeni" }, { key: "accepted", label: "Kabul edilen" }, { key: "dismissed", label: "Reddedilen" }]} />
+        <FilterSelect param="product" placeholder="Tüm ürünler" options={(products ?? []).map((p) => ({ value: p.id, label: p.name }))} />
+      </div>
+      {!recs?.length ? <Empty title="Öneri yok">&quot;Şimdi öneri üret&quot; ile başlat; işler arka planda çalışır ve sonuç burada görünür.</Empty> : (
+        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">{recs.map((r) => { const f = (r.filters ?? {}) as Record<string, string[]>; const chips: Array<[typeof Users, string[] | undefined]> = [[Briefcase, f.personTitles], [Building2, f.qOrganizationKeywordTags], [Users, f.organizationNumEmployeesRanges?.map((x) => x.replace(",", "–"))], [MapPin, f.personLocations?.length ? f.personLocations : f.organizationLocations]]; return (
+          <Card key={r.id} className={`flex flex-col transition-shadow hover:shadow-pop ${sp.highlight === r.id ? "ring-2 ring-primary" : ""}`}><CardContent className="flex flex-1 flex-col gap-3 p-5">
+            <div className="flex items-start gap-3"><IconBadge icon={Sparkles} /><div className="min-w-0 flex-1"><div className="font-display text-[15px] font-semibold leading-snug">{r.title}</div>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5"><Badge tone="teal">{products?.find((p) => p.id === r.product_id)?.name ?? "Ürün yok"}</Badge><Badge tone="outline">{r.source}</Badge><span className="text-[11px] text-muted-foreground">{fmtDate(r.created_at)}</span></div></div></div>
+            {r.rationale && <p className="text-[13px] text-muted-foreground">{r.rationale}</p>}
+            <ul className="space-y-1.5 text-[12px]">{chips.map(([Icon, v], i) => v?.length ? <li key={i} className="flex gap-2"><Icon size={14} className="mt-0.5 shrink-0 text-primary" /><span className="line-clamp-2">{v.join(", ")}</span></li> : null)}</ul>
+            <div className="mt-auto flex flex-wrap gap-2 border-t border-border pt-3">
+              {r.status === "suggested" && <>
+                <form action={acceptRecommendation}><input type="hidden" name="id" value={r.id} /><Button size="sm" successText="Kayıtlı aramaya eklendi">Kabul et</Button></form>
+                <Link href={`/apollo?rec=${r.id}`}><Button size="sm" variant="outline">Düzenle</Button></Link>
+                <a href={r.apollo_url} target="_blank" rel="noopener noreferrer"><Button size="sm" variant="outline">Apollo&apos;da aç <ExternalLink size={13} /></Button></a>
+                <form action={dismissRecommendation}><input type="hidden" name="id" value={r.id} /><Button size="sm" variant="ghost" successText="Öneri reddedildi">Reddet</Button></form>
+              </>}
+              {r.apollo_search_id && <Link className="text-xs text-primary hover:underline" href={`/searches/${r.apollo_search_id}`}>Kayıtlı aramaya git →</Link>}
+            </div>
+          </CardContent></Card>); })}</div>
+      )}
       <Notice tone="blue">Öneriler korelasyona dayanır; küçük örneklemli segmentler öneriye dahil edilmez. Aynı hedef kitle iki kez önerilmez (mevcut aramalar ve önceki öneriler kontrol edilir).</Notice>
-    </div>
+    </div></ListProvider>
   );
 }

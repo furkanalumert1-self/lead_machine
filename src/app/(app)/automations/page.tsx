@@ -15,7 +15,7 @@ export default async function Automations() {
   ]);
   return (
     <div className="space-y-4">
-      <PageHeader title="Automations" description="Otomasyonlar backend worker / Vercel Cron ile çalışır; açık bir terminale ihtiyaç duymaz. Instantly'ye aktarım her zaman manuel onay gerektirir. Bütçe aşılırsa otomasyon durur ve bildirim oluşur." />
+      <PageHeader title="Otomasyonlar" description="Otomasyonlar backend worker / Vercel Cron ile çalışır; açık bir terminale ihtiyaç duymaz. Instantly'ye aktarım her zaman manuel onay gerektirir. Bütçe aşılırsa otomasyon durur ve bildirim oluşur." />
       <Card><CardHeader><CardTitle>Senkronizasyon takvimi</CardTitle></CardHeader><CardContent>
         {!schedules?.length ? <Notice tone="blue">Instantly senkronizasyonu başlatıldığında varsayılan takvim oluşur (15 dk durum, 60 dk metrik, günlük mutabakat).</Notice> : (
           <Table><thead><tr><Th>İş</Th><Th>Aralık (dk)</Th><Th>Aktif</Th><Th>Son</Th><Th>Sonraki</Th><Th></Th></tr></thead><tbody>{schedules.map((s) => (

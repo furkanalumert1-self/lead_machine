@@ -1,6 +1,6 @@
 # Kullanım Kılavuzu (Türkçe)
 
-**Canlı adres:** https://lead-machine-drab.vercel.app
+**Canlı adres:** https://lead-machine-3kud.vercel.app
 
 Yeni çalışma şekli kısaca:
 **Instantly (yalnızca API anahtarı, webhook yok) → geçmiş kampanya analizi → hedef kitle önerisi → Apollo URL →
@@ -13,14 +13,18 @@ Ek abonelik gerekmez: Apollo API, LeadMash API ve Instantly webhook kullanılmaz
 ## 0. İlk kurulum (bir kez)
 
 ### 0.1 Supabase
-1. https://supabase.com → **New project** (bölge: Frankfurt önerilir).
-2. **SQL Editor → New query** → repodaki iki dosyayı **sırayla** çalıştırın:
+1. https://supabase.com → **New project** (bölge: **Frankfurt / eu-central-1**; uygulama Vercel'de `fra1` bölgesinde çalışır, aynı bölge her sayfayı hızlandırır).
+   Mevcut projenin bölgesini görmek için: **Project Settings → General → Region**.
+2. **SQL Editor → New query** → repodaki üç dosyayı **sırayla** çalıştırın (her biri bir kez):
    1. `supabase/migrations/20261201000001_core_schema.sql`
    2. `supabase/migrations/20261202000001_apollo_urls_polling.sql`
+   3. `supabase/migrations/20261203000001_performance.sql` (hız: indeksler, hızlı RLS, dashboard RPC'leri; veri silmez)
+
+   3\. dosya çalıştırılmazsa uygulama yine çalışır ama yavaş yoldan; dashboard grafiğinde bunu söyleyen bir uyarı görünür.
 3. **Project Settings → API** sayfasından `Project URL`, `anon public` ve `service_role` anahtarlarını alın.
 
 ### 0.2 Vercel ortam değişkenleri
-Vercel → `lead-machine` projesi → **Settings → Environment Variables**:
+Vercel → `lead-machine-3kud` projesi → **Settings → Environment Variables**:
 
 | Ad | Değer |
 |---|---|
@@ -28,7 +32,7 @@ Vercel → `lead-machine` projesi → **Settings → Environment Variables**:
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon public key |
 | `SUPABASE_SERVICE_ROLE_KEY` | service_role key (gizli) |
 | `CRON_SECRET` | Uzun rastgele bir metin |
-| `APP_URL` | `https://lead-machine-drab.vercel.app` |
+| `APP_URL` | `https://lead-machine-3kud.vercel.app` |
 | `INSTANTLY_API_KEY` | Bölüm 1'de alınacak |
 | `APIFY_TOKEN` | Bölüm 9 için (araştırma) |
 
@@ -37,7 +41,7 @@ Ekledikten sonra **Deployments → … → Redeploy**. Siteyi açıp **Kayıt ol
 ### 0.3 Arka plan çalıştırıcısı (zorunlu — polling için)
 Vercel'in ücretsiz planı zamanlanmış görevi günde bir kez çalıştırır; 5 dakikalık polling için **Supabase pg_cron** kullanın (ücretsiz):
 1. Supabase → **Database → Extensions** → `pg_cron` ve `pg_net`'i açın.
-2. `supabase/optional/pg_cron_tick.sql` dosyasında `YOUR-APP.vercel.app` → `lead-machine-drab.vercel.app` ve
+2. `supabase/optional/pg_cron_tick.sql` dosyasında `YOUR-APP.vercel.app` → `lead-machine-3kud.vercel.app` ve
    `YOUR_CRON_SECRET` → Vercel'deki `CRON_SECRET` değerini yazıp SQL Editor'de çalıştırın.
 
 Artık bilgisayarınız kapalıyken de her dakika kuyruktaki işler işlenir. Çok büyük ilk senkronizasyon veya yoğun
@@ -130,6 +134,19 @@ rastgele 20 leadlik önizleme (gerçek değerlerle) → `ONAYLIYORUM` yazın.
 - **System → API Usage**: Instantly istek sayısı, Apify/LLM maliyetleri, nitelikli lead başına maliyet.
 
 ---
+
+## Yeni arayüz (kısa tur)
+- **Sol menü** gruplara ayrılır; `⟨|` ikonu ile daraltılır (tercih hatırlanır). Mobilde ☰ ile açılır.
+- **Üst çubuk**: sayfa yolu, global arama (firma, lead, kampanya, kayıtlı arama), ürün filtresi, bildirimler, tema (açık/koyu), dil (TR/EN).
+- **Lead / Firma Veritabanı**: yazdıkça arar (≈0,3 sn sonra), filtreler anında uygulanır, sayfa başına 25/50/100, "Kolonlar" ile kolon gizleme.
+  Lead satırına tıklayınca detay sağdan açılır; liste yerinde kalır. Esc ile kapanır.
+- **Onay Kuyruğu**: solda liste, sağda detay. Alttaki çubuktan **Onayla ve sonrakine geç** ile bir sonraki lead otomatik açılır.
+  Suppression / geçersiz e-posta kayıtları onaylanamaz (buton kapalıdır).
+- **Lead İçe Aktar**: dosyayı sürükleyip bırak → eşleştirme ekranında yükleme öncesi **kuru çalıştırma önizlemesi**
+  (duplicate, zaten var, önceden iletişim, suppression, web sitesi eksik) → başlat → gerçek ilerleme çubuğu.
+- **Apollo URL Oluşturucu**: 4 adımlı sihirbaz (Hedef ve yöntem → Kişiler → Firmalar → Kontrol ve kaydet) veya **Gelişmiş** mod. URL sağda canlı güncellenir.
+- **Kampanya Oluşturucu**: 8 adımlı ilerleme (ürün → kampanya → lead seçimi → eşleştirme → önizleme/QC → suppression → açık onay → sonuç). Uygulama kampanya başlatmaz.
+- **Ayarlar**: tema, dil, bildirimler ve diğer ayar sayfalarına kısayollar.
 
 ## Sık sorulanlar
 - **"Bağlı değil":** İlgili env değişkeni yok veya Redeploy yapılmadı.

@@ -93,8 +93,9 @@ export const processImport: JobHandler = async (ctx) => {
     if (srcRows.length) await ctx.sb.from("source_records").insert(srcRows);
 
     offset += slice.length;
+    // real progress for the UI: rows actually processed so far (written every batch, cheap single-row update)
+    await ctx.sb.from("import_jobs").update({ stats: { ...stats, processed_rows: offset } }).eq("id", job.id);
     if (Date.now() > ctx.deadline && offset < parsed.rows.length) {
-      await ctx.sb.from("import_jobs").update({ stats }).eq("id", job.id);
       return { continue: true, delayMs: 0, payload: { ...p, offset, seen: [...seen], companyIds: [...companyIdsAll], stats } };
     }
   }

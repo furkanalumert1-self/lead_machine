@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Label, Select, Textarea, Badge, Notice } from "@/components/ui";
+import { ChevronLeft, ChevronRight, Copy, Check, ExternalLink, Wand2, SlidersHorizontal } from "lucide-react";
+import { toast } from "@/components/app/toast-bus";
 import { buildApolloUrl, assertValidApolloUrl, canonicalize, LEADMASH_URL } from "@/lib/apollo/url";
 import { SENIORITIES, EMPLOYEE_RANGES, KEYWORD_FIELDS, VERIFIED_TECH_UIDS, POST_IMPORT_TECHNOLOGIES, type ApolloFilters, type FilterExplanation } from "@/lib/apollo/schema";
 import { applyMarketRules, presetFilters, isTurkey, PRODUCT_PRESETS, TURKEY_CITIES, GLOBAL_MARKETS, withTurkishTitles, apolloSuitability, qualityWarnings, TR_COMPANY_NAME_WORDS } from "@/lib/apollo/presets";
@@ -80,6 +82,9 @@ export function ApolloBuilder({ products, campaigns, companies, initial }: Build
   const [msg, setMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [pending, start] = useTransition();
+  const [view, setView] = useState<"wizard" | "advanced">(initial.searchId ? "advanced" : "wizard");
+  const [step, setStep] = useState(0);
+  const show = (n: number) => view === "advanced" || step === n;
   const product = products.find((p) => p.id === productId);
   const preset = product ? PRODUCT_PRESETS[product.slug] : undefined;
   const turkey = isTurkey(filters);
@@ -121,7 +126,7 @@ export function ApolloBuilder({ products, campaigns, companies, initial }: Build
     });
     if (!r.ok) { setMsg(r.error); return; }
     setSaved({ searchId: r.searchId, versionId: r.versionId, version: r.version });
-    setMsg(`Kaydedildi: versiyon ${r.version}.`);
+    setMsg(`Kaydedildi: versiyon ${r.version}.`); toast(`Arama kaydedildi (v${r.version})`);
   });
 
   const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { setMsg("Kopyalanamadı; URL kutusundan seçip kopyalayın."); } };
@@ -133,10 +138,25 @@ export function ApolloBuilder({ products, campaigns, companies, initial }: Build
     <div className="grid gap-4 lg:grid-cols-5">
       {/* LEFT: inputs */}
       <div className="space-y-4 lg:col-span-3">
-        <Card><CardContent className="space-y-3 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {view === "wizard" ? (
+            <ol className="flex flex-wrap items-center gap-2" aria-label="Adımlar">{WIZARD.map((l, i) => (
+              <li key={l} className="flex items-center gap-2">
+                <button type="button" onClick={() => setStep(i)} aria-current={i === step ? "step" : undefined} className="flex items-center gap-2">
+                  <span className={`grid size-6 place-items-center rounded-full text-[11px] font-bold ${i < step ? "bg-primary text-primary-foreground" : i === step ? "bg-accent-soft text-accent-foreground ring-2 ring-primary" : "bg-muted text-muted-foreground"}`}>{i < step ? <Check size={13} /> : i + 1}</span>
+                  <span className={`text-[13px] ${i === step ? "font-semibold" : "text-muted-foreground"}`}>{l}</span></button>
+                {i < WIZARD.length - 1 && <span className={`h-px w-5 sm:w-8 ${i < step ? "bg-primary" : "bg-border"}`} aria-hidden />}
+              </li>))}</ol>
+          ) : <div className="text-[13px] text-muted-foreground">Gelişmiş mod: tüm filtreler tek ekranda.</div>}
+          <div className="inline-flex rounded-[10px] border border-border bg-card p-0.5 text-[13px]" role="group" aria-label="Görünüm">
+            <button type="button" onClick={() => setView("wizard")} aria-pressed={view === "wizard"} className={`inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1 ${view === "wizard" ? "bg-accent-soft font-semibold text-accent-foreground" : "text-muted-foreground"}`}><Wand2 size={14} />Sihirbaz</button>
+            <button type="button" onClick={() => setView("advanced")} aria-pressed={view === "advanced"} className={`inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1 ${view === "advanced" ? "bg-accent-soft font-semibold text-accent-foreground" : "text-muted-foreground"}`}><SlidersHorizontal size={14} />Gelişmiş</button>
+          </div>
+        </div>
+        {show(0) && <Card><CardContent className="space-y-3 p-4">
           <div className="flex flex-wrap gap-1">
-            {([["ai", "AI Guided Search"], ["manual", "Manual Filter Builder"], ["campaign", "Campaign-Based Audience"], ["reference", "Reference Companies"]] as const).map(([k, l]) => (
-              <button key={k} type="button" onClick={() => setMode(k)} className={`rounded-md px-3 py-1.5 text-sm ${mode === k ? "bg-primary text-primary-foreground" : "bg-muted"}`}>{l}</button>
+            {([["ai", "AI destekli arama"], ["manual", "Manuel filtre"], ["campaign", "Kampanyadan hedef kitle"], ["reference", "Referans firmalar"]] as const).map(([k, l]) => (
+              <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)} className={`rounded-[10px] px-3 py-1.5 text-[13px] transition-colors ${mode === k ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-accent-soft"}`}>{l}</button>
             ))}
           </div>
           <div className="grid gap-3 md:grid-cols-3">
@@ -147,9 +167,9 @@ export function ApolloBuilder({ products, campaigns, companies, initial }: Build
           <div className="grid gap-3 md:grid-cols-3">
             <div><Label>Arama tipi</Label>
               <Select className="w-full" value={filters.searchType} onChange={(e) => setFilters(canonicalize({ ...filters, searchType: e.target.value as "people" | "companies", organizationLocations: e.target.value === "companies" && !filters.organizationLocations.length ? filters.personLocations : filters.organizationLocations }))}>
-                <option value="people">People search (LeadMash için önerilen)</option><option value="companies">Company search</option>
+                <option value="people">Kişi araması (LeadMash için önerilen)</option><option value="companies">Firma araması</option>
               </Select></div>
-            <div><Label>Ülke {turkey && <Badge tone="blue">Turkey Search Mode</Badge>}</Label>
+            <div><Label>Ülke {turkey && <Badge tone="teal">Türkiye modu</Badge>}</Label>
               <Select className="w-full" value={country} onChange={(e) => applyCountry(e.target.value)}>
                 <option value="">Ülke seçin</option><option value="Turkey">Turkey</option>{GLOBAL_MARKETS.map((c) => <option key={c}>{c}</option>)}{country && !["Turkey", ...GLOBAL_MARKETS].includes(country) && <option>{country}</option>}
               </Select></div>
@@ -163,7 +183,7 @@ export function ApolloBuilder({ products, campaigns, companies, initial }: Build
             <div className="space-y-2 rounded-lg bg-muted/50 p-3">
               <Label>Ürününüzü ve hedef müşterinizi doğal dilde anlatın</Label>
               <Textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Türkiye'deki ihracat yapan makine üreticilerine yeni yurt dışı müşteri bulma ve teklif takip otomasyonu satmak istiyorum." />
-              <Button type="button" disabled={pending} onClick={() => start(async () => applyResult(await suggestAiAction({ productId, description, country: country || null })))}>{pending ? "Öneriliyor…" : "Generate AI Suggestions"}</Button>
+              <Button type="button" disabled={pending} onClick={() => start(async () => applyResult(await suggestAiAction({ productId, description, country: country || null })))}>{pending ? "Öneriliyor…" : "AI önerisi oluştur"}</Button>
             </div>
           )}
           {mode === "campaign" && (
@@ -181,14 +201,14 @@ export function ApolloBuilder({ products, campaigns, companies, initial }: Build
               <p className="text-[11px] text-muted-foreground">Bu, Apollo&apos;nun kendi AI Lookalike araması değildir; referans firmaların ortak özelliklerinden filtre önerisidir.</p>
             </div>
           )}
-        </CardContent></Card>
+        </CardContent></Card>}
 
-        <Card><CardContent className="space-y-4 p-4">
-          <Section title="Lokasyon" hint="Person location: kişinin bulunduğu yer. Organization location: şirket merkezinin bulunduğu yer. LeadMash people search için genelde person location kullanılır.">
+        {(show(1) || show(2)) && <Card><CardContent className="space-y-4 p-4">
+          {show(1) && <Section title="Lokasyon" hint="Person location: kişinin bulunduğu yer. Organization location: şirket merkezinin bulunduğu yer. LeadMash people search için genelde person location kullanılır.">
             {filters.searchType === "people" && <><Label>Person locations (personLocations[])</Label><TagInput value={filters.personLocations} onChange={(v) => set("personLocations", v)} placeholder="Turkey, Istanbul, Turkey…" suggestions={turkey ? TURKEY_CITIES.slice(0, 6).map((c) => `${c}, Turkey`) : []} /></>}
             <Label>Organization locations (organizationLocations[])</Label><TagInput value={filters.organizationLocations} onChange={(v) => set("organizationLocations", v)} placeholder="Germany…" />
-          </Section>
-          {filters.searchType === "people" && <>
+          </Section>}
+          {show(1) && filters.searchType === "people" && <>
             <Section title="Unvanlar" hint={turkey ? "Kural 2: Türkçe ve İngilizce karşılıklar birlikte aranır." : "Global: İngilizce unvanlar önerilir."}>
               <Label>Dahil (personTitles[])</Label>
               <TagInput value={filters.personTitles} onChange={(v) => set("personTitles", v)} placeholder="Export Manager — Enter ile ekleyin" suggestions={[...(preset?.titlesEn ?? []), ...(turkey ? withTurkishTitles(preset?.titlesEn ?? []).filter((t) => !(preset?.titlesEn ?? []).includes(t)) : [])]} />
@@ -197,7 +217,7 @@ export function ApolloBuilder({ products, campaigns, companies, initial }: Build
             </Section>
             <Section title="Kıdem (personSeniorities[])"><MultiCheck options={SENIORITIES} value={filters.personSeniorities} onChange={(v) => set("personSeniorities", v)} /></Section>
           </>}
-          <Section title="Çalışan sayısı (organizationNumEmployeesRanges[])" hint={turkey ? "Kural 6: Türkiye için başlangıç 11–20, 21–50, 51–100. 1–10'u isterseniz manuel ekleyin." : undefined}>
+          {show(2) && <><Section title="Çalışan sayısı (organizationNumEmployeesRanges[])" hint={turkey ? "Kural 6: Türkiye için başlangıç 11–20, 21–50, 51–100. 1–10'u isterseniz manuel ekleyin." : undefined}>
             <MultiCheck options={EMPLOYEE_RANGES.map((r) => r.value) as unknown as readonly ApolloFilters["organizationNumEmployeesRanges"][number][]} value={filters.organizationNumEmployeesRanges} onChange={(v) => set("organizationNumEmployeesRanges", v)} labels={Object.fromEntries(EMPLOYEE_RANGES.map((r) => [r.value, r.label]))} />
           </Section>
           <Section title="Sektör & şirket kelimeleri (qOrganizationKeywordTags[])" hint={turkey ? "Kural 4: İngilizce sektör etiketleri + Türkçe şirket adı kelimeleri (Makine, İmalat, Sanayi…)." : "İngilizce sektör anahtar kelimeleri."}>
@@ -219,25 +239,41 @@ export function ApolloBuilder({ products, campaigns, companies, initial }: Build
               <MultiCheck options={["verified", "likely_to_engage"] as const} value={filters.contactEmailStatusV2} onChange={(v) => set("contactEmailStatusV2", v)} />
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={filters.contactEmailExcludeCatchAll} onChange={(e) => set("contactEmailExcludeCatchAll", e.target.checked)} /> Catch-all e-postaları hariç tut</label>
             </Section>
-          )}
-        </CardContent></Card>
+          )}</>}
+        </CardContent></Card>}
+
+        {view === "wizard" && step === 3 && (
+          <Card><CardHeader><CardTitle>Kontrol et ve kaydet</CardTitle></CardHeader><CardContent className="space-y-3 text-[13px]">
+            {error ? <Notice tone="red">{error}</Notice> : <p className="text-muted-foreground">URL kurallara göre doğrulandı. Sağdaki özetten filtreleri kontrol et, aramayı kaydet, ardından URL&apos;i Apollo&apos;da açıp sonuç sayısına bak.</p>}
+            {quality.length > 0 && <Notice tone="blue"><b>URL kalite kontrolü:</b>{quality.map((q) => <div key={q}>• {q}</div>)}</Notice>}
+            <ol className="list-decimal space-y-1 pl-5 text-muted-foreground"><li>Aramayı kaydet (her değişiklik yeni versiyon olur).</li><li>URL&apos;i Apollo&apos;da aç, toplam sonuç sayısını arama detayına gir.</li><li>URL&apos;i LeadMash&apos;e yapıştır, listeyi CSV/XLSX indir.</li><li>Dosyayı bu aramaya bağlı olarak içe aktar.</li></ol>
+            <div className="flex flex-wrap gap-2"><Button type="button" variant="gradient" disabled={pending || !url} onClick={() => save(false)}>{saved ? "Yeni versiyon olarak kaydet" : "Aramayı kaydet"}</Button>
+              {saved && <Link href={`/import?search=${saved.searchId}`}><Button type="button" variant="outline">LeadMash dosyası yükle</Button></Link>}</div>
+          </CardContent></Card>
+        )}
+        {view === "wizard" && (
+          <div className="flex items-center justify-between">
+            <Button type="button" variant="outline" disabled={step === 0} onClick={() => setStep(step - 1)}><ChevronLeft size={15} />Geri</Button>
+            {step < WIZARD.length - 1 && <Button type="button" onClick={() => setStep(step + 1)}>İleri: {WIZARD[step + 1]}<ChevronRight size={15} /></Button>}
+          </div>
+        )}
       </div>
 
       {/* RIGHT: output */}
       <div className="space-y-4 lg:col-span-2">
-        <div className="lg:sticky lg:top-4 space-y-4">
-          <Card><CardHeader><CardTitle>Oluşturulan Apollo URL</CardTitle></CardHeader><CardContent className="space-y-3">
+        <div className="space-y-4 lg:sticky lg:top-20">
+          <Card className="border-primary/30"><CardHeader><CardTitle>Oluşturulan Apollo URL</CardTitle></CardHeader><CardContent className="space-y-3">
             {error ? <Notice tone="red">{error}</Notice> : <textarea readOnly value={url} rows={6} className="w-full break-all rounded-md border border-border bg-muted p-2 font-mono text-[11px]" onFocus={(e) => e.currentTarget.select()} />}
             <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" onClick={copy} disabled={!url}>{copied ? "Kopyalandı ✓" : "Copy URL"}</Button>
-              <a href={url || undefined} target="_blank" rel="noopener noreferrer"><Button type="button" size="sm" variant="outline" disabled={!url}>Open in Apollo ↗</Button></a>
-              <a href={LEADMASH_URL} target="_blank" rel="noopener noreferrer"><Button type="button" size="sm" variant="outline">Open LeadMash ↗</Button></a>
+              <Button type="button" size="sm" onClick={copy} disabled={!url}>{copied ? <><Check size={14} />Kopyalandı</> : <><Copy size={14} />URL&apos;i kopyala</>}</Button>
+              <a href={url || undefined} target="_blank" rel="noopener noreferrer"><Button type="button" size="sm" variant="outline" disabled={!url}>Apollo&apos;da aç <ExternalLink size={13} /></Button></a>
+              <a href={LEADMASH_URL} target="_blank" rel="noopener noreferrer"><Button type="button" size="sm" variant="outline">LeadMash&apos;i aç <ExternalLink size={13} /></Button></a>
             </div>
             <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-              <Button type="button" size="sm" disabled={pending || !url} onClick={() => save(false)}>{saved ? "Yeni versiyon olarak kaydet" : "Save Search"}</Button>
-              {saved && <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => save(true)}>Duplicate Search</Button>}
+              <Button type="button" size="sm" disabled={pending || !url} onClick={() => save(false)}>{saved ? "Yeni versiyon olarak kaydet" : "Aramayı kaydet"}</Button>
+              {saved && <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => save(true)}>Kopya olarak kaydet</Button>}
               {saved && <Link href={`/searches/${saved.searchId}`}><Button type="button" size="sm" variant="ghost">Arama detayı →</Button></Link>}
-              {saved && <Link href={`/import?search=${saved.searchId}`}><Button type="button" size="sm" variant="ghost">Import LeadMash CSV →</Button></Link>}
+              {saved && <Link href={`/import?search=${saved.searchId}`}><Button type="button" size="sm" variant="ghost">LeadMash dosyası yükle →</Button></Link>}
             </div>
             {msg && <p className="text-xs text-muted-foreground">{msg}</p>}
             <p className="text-[11px] text-muted-foreground">Akış: URL&apos;i Apollo&apos;da kontrol edin → toplam sonuç sayısını arama detayına girin → URL&apos;i LeadMash&apos;e yapıştırıp listeyi indirin → CSV&apos;yi bu aramaya bağlı olarak yükleyin.</p>
@@ -255,7 +291,7 @@ export function ApolloBuilder({ products, campaigns, companies, initial }: Build
             <Row k="E-posta" v={filters.searchType === "people" ? `${filters.contactEmailStatusV2.join(" + ") || "filtre yok"}${filters.contactEmailExcludeCatchAll ? ", catch-all hariç" : ""}` : "—"} />
           </CardContent></Card>
 
-          {quality.length > 0 && <Notice tone="blue"><b>URL kalite kontrolü:</b>{quality.map((q) => <div key={q}>• {q}</div>)}</Notice>}
+          {quality.length > 0 && !(view === "wizard" && step === 3) && <Notice tone="blue"><b>URL kalite kontrolü:</b>{quality.map((q) => <div key={q}>• {q}</div>)}</Notice>}
           {(warnings.length > 0 || !suit.suitable) && <Notice>{[...(suit.note ? [suit.note] : []), ...warnings].map((w) => <div key={w}>{w}</div>)}</Notice>}
           {!!explained.length && <Card><CardHeader><CardTitle>AI / kural gerekçeleri</CardTitle></CardHeader><CardContent><ul className="space-y-1 text-xs">{explained.map(([k, v]) => <li key={k}><b>{k}</b>: {v}</li>)}</ul></CardContent></Card>}
           {insights != null && <Card><CardHeader><CardTitle>Analiz verisi</CardTitle></CardHeader><CardContent><pre className="max-h-64 overflow-auto text-[11px]">{JSON.stringify(insights, null, 1)}</pre></CardContent></Card>}
@@ -264,6 +300,8 @@ export function ApolloBuilder({ products, campaigns, companies, initial }: Build
     </div>
   );
 }
+
+const WIZARD = ["Hedef ve yöntem", "Kişiler", "Firmalar", "Kontrol ve kaydet"];
 
 function Row({ k, v }: { k: string; v?: string | null }) {
   return <div className="flex gap-2"><span className="w-28 shrink-0 text-xs text-muted-foreground">{k}</span><span className="text-xs">{v || "—"}</span></div>;

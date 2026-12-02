@@ -26,7 +26,7 @@ export default async function Lookalike({ searchParams }: { searchParams: Promis
   const { data: history } = await sb.from("lookalike_searches").select("id, status, created_at, approval_rate").eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(10);
   return (
     <div className="space-y-4">
-      <PageHeader title="AI Lookalike Company Discovery" description="1–10 referans firma seçin. Önce 50 firmalık örnek liste oluşturulur; en az %70'i 'uygun' işaretlenmeden geniş ölçekli araştırmaya geçilmez." />
+      <PageHeader title="Benzer Firma Keşfi" description="1–10 referans firma seçin. Önce 50 firmalık örnek liste oluşturulur; en az %70'i 'uygun' işaretlenmeden geniş ölçekli araştırmaya geçilmez." />
       {!isConfigured("prospeo") && !isConfigured("apollo") && <Notice>Prospeo veya Apollo bağlı değil.</Notice>}
       <Card><CardHeader><CardTitle>Referans firmalar</CardTitle></CardHeader><CardContent>
         <form action={createLookalike} className="space-y-2">

@@ -10,7 +10,7 @@ hedef kitle önerileri → **Apollo URL Builder** (Apollo API anahtarı gerekmez
 Ek abonelik gerektirmez: Apollo API, LeadMash API ve Instantly webhook kullanılmaz (Apollo/Prospeo API
 entegrasyonları kodda opsiyonel olarak durur, anahtar yoksa devre dışıdır).
 
-**Canlı adres:** https://lead-machine-drab.vercel.app (Vercel projesi `lead-machine`; kurulum için USER_GUIDE_TR.md)
+**Canlı adres:** https://lead-machine-3kud.vercel.app (Vercel projesi `lead-machine-3kud`; kurulum için USER_GUIDE_TR.md)
 
 > Mock veri yoktur. Bir entegrasyonun anahtarı yoksa arayüz **"Bağlı değil"** gösterir; API'nin
 > sağlamadığı metrikler **"unavailable"** olarak işaretlenir.
@@ -48,6 +48,10 @@ Polling için arka plan çalıştırıcısı: `supabase/optional/pg_cron_tick.sq
 - [AUTOMATION_GUIDE.md](AUTOMATION_GUIDE.md) — Instantly polling, pg_cron/worker, haftalık öneriler, bütçe
 - [docs/apollo-url-rules.md](docs/apollo-url-rules.md) — Apollo URL parametreleri, Türkiye/global kuralları, örnekler
 - [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) — fazlar, durum, kabul kriterleri
+- [UI_UX_DESIGN_SYSTEM.md](UI_UX_DESIGN_SYSTEM.md) — renkler, tipografi, hareket, erişilebilirlik (Premium Turquoise)
+- [COMPONENT_LIBRARY.md](COMPONENT_LIBRARY.md) — yeniden kullanılabilir bileşenler
+- [PERFORMANCE_AUDIT.md](PERFORMANCE_AUDIT.md) — ölçülen sorunlar, önce/sonra rakamları
+- [PERFORMANCE_OPTIMIZATION.md](PERFORMANCE_OPTIMIZATION.md) — yapılan optimizasyonlar ve korunması için kurallar
 - `.claude/skills/` — Claude Code ile manuel operasyonlar için 14 skill
 
 ## Teknoloji

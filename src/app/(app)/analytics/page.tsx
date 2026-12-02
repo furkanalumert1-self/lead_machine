@@ -24,7 +24,7 @@ export default async function Analytics({ searchParams }: { searchParams: Promis
   const { data: jobs } = await sb.from("research_jobs").select("id, kind, created_at, estimated_cost_usd, actual_cost_usd, credits_consumed, companies_researched, contacts_enriched, qualified_leads").eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(20);
   return (
     <div className="space-y-4">
-      <PageHeader title="Analytics" description="Gerçek verilerden kırılımlar. Korelasyon ≠ nedensellik. Geçmiş kampanyalar için sonradan yapılan araştırma, kampanya anındaki durum olarak kabul edilmez." />
+      <PageHeader title="Analitik" description="Gerçek verilerden kırılımlar. Korelasyon ≠ nedensellik. Geçmiş kampanyalar için sonradan yapılan araştırma, kampanya anındaki durum olarak kabul edilmez." />
       <Card><CardContent className="p-3"><Form action="/analytics" className="flex flex-wrap gap-2">
         <Select name="dim" defaultValue={dim}>{DIMS.map((d) => <option key={d}>{d}</option>)}</Select>
         <Select name="product" defaultValue={sp.product ?? ""}><option value="">Tüm ürünler</option>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>

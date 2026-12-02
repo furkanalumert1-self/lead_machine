@@ -17,7 +17,7 @@ export default async function Exclusions({ searchParams }: { searchParams: Promi
   const { data, count } = await q;
   return (
     <div className="space-y-4">
-      <PageHeader title="Exclusion Lists" description="E-posta, domain ve firma seviyesinde suppression. Unsubscribe, hard bounce ve do-not-contact kayıtları zorunludur; kullanıcı onayı bunları geçersiz kılamaz ve silinemez." />
+      <PageHeader title="Hariç Tutma Listeleri" description="E-posta, domain ve firma seviyesinde suppression. Unsubscribe, hard bounce ve do-not-contact kayıtları zorunludur; kullanıcı onayı bunları geçersiz kılamaz ve silinemez." />
       <Notice tone="blue">Closed-lost ve churned kayıtları için ürün bazlı ve süreli (cooldown) kurallar tanımlayabilirsiniz. Mevcut müşterilere farklı kampanya için yalnızca &quot;customer&quot; kaydını o ürün için tanımlamayarak açıkça izin verirsiniz.</Notice>
       <Card><CardHeader><CardTitle>Kayıt ekle</CardTitle></CardHeader><CardContent>
         <form action={addExclusion} className="grid gap-3 md:grid-cols-4">

@@ -1,5 +1,28 @@
 # Implementation Plan & Status
 
+## Premium Turquoise redesign & performance (2026-12-02)
+
+| Alan | Durum |
+|---|---|
+| Ölçüm (DB 50k satır, bundle, TTFB) | ✅ PERFORMANCE_AUDIT.md |
+| Middleware tek doğrulama + güvenilir başlıklar, günlük bootstrap RPC | ✅ |
+| Set tabanlı RLS + EXPLAIN ile indeksler (migration `20261203000001_performance.sql`) | ✅ (Supabase'de çalıştırılmalı) |
+| Dashboard RPC'leri (`dashboard_summary`, `dashboard_series`) | ✅ (+ geri dönüş yolu) |
+| Vercel bölgesi fra1 | ✅ `vercel.json` (Supabase bölgesi kullanıcı tarafından doğrulanmalı) |
+| loading/error, Link + next/form, staleTimes | ✅ |
+| Buton bekleme durumu, çift gönderim koruması, gerçek toast | ✅ |
+| Tasarım tokenları, açık/koyu/sistem tema, Plus Jakarta Sans + Geist | ✅ |
+| Uygulama kabuğu (gruplu/daraltılabilir menü, üst çubuk, global arama, bildirim, tema, dil) | ✅ |
+| Dashboard (karşılama, kontrol listesi, KPI, grafik, aksiyon merkezi, huni, son kampanyalar, aktivite) | ✅ |
+| Lead/Firma veritabanı (debounce arama, 25/50/100, kolonlar, detay çekmecesi) | ✅ |
+| Onay kuyruğu (iki kolon, yapışkan aksiyon çubuğu, onayla ve sonrakine geç) | ✅ |
+| İçe aktarma sihirbazı (sürükle-bırak, kuru çalıştırma önizlemesi, gerçek ilerleme) | ✅ |
+| Apollo URL sihirbazı (4 adım + gelişmiş) | ✅ |
+| Kampanya arşivi özet metrikleri, hedef kitle kartları, entegrasyon kartları, araştırma rozetleri, 8 adımlı oluşturucu | ✅ |
+| Ayarlar, global arama, araştırma işleri ilerlemesi, aktarım geçmişi sayfaları | ✅ |
+| Responsive (6 genişlik × 2 tema) + regresyon testleri | ✅ 0 px taşma, 108 test |
+| Kişiselleştirme için ayrı sayfa | ➖ Değişken kartları (kanıt + düzenleme) onay kuyruğu detayında |
+
 ## Architecture update — Apollo URL Builder, LeadMash workflow, Instantly API polling (2026-12-02)
 
 Durum: ✅ kod + otomatik test · 🟡 kod hazır, gerçek hesap/anahtar ile uçtan uca doğrulama bekliyor · ⬜ yapılmadı
