@@ -293,15 +293,17 @@ export const syncMetrics: JobHandler = async (ctx) => withRun(ctx, "analytics", 
 export const syncReplies: JobHandler = async (ctx) => withRun(ctx, "replies", async (api, stats) => {
   const scope = "emails:received";
   const cp = await getCheckpoint(ctx.sb, ctx.ws, "instantly", scope);
-  const p = ctx.job.payload as { since?: string | null; full?: boolean; cursor?: string | null; startedAt?: string };
+  const p = ctx.job.payload as { since?: string | null; full?: boolean; cursor?: string | null; startedAt?: string; campaignExternalId?: string };
+  // campaign-scoped pass (from the campaign page): reads that campaign's full reply history and never moves the global watermark
+  const scoped = !!p.campaignExternalId;
   const startedAt = p.startedAt ?? new Date().toISOString();
   // window start = last success − overlap (late-arriving emails are not missed; duplicates are upserted idempotently)
-  const since = p.full ? null : p.since !== undefined ? p.since : pollingWindowStart(cp?.last_successful_sync ?? null, REPLY_OVERLAP_MINUTES);
+  const since = p.full || scoped ? null : p.since !== undefined ? p.since : pollingWindowStart(cp?.last_successful_sync ?? null, REPLY_OVERLAP_MINUTES);
   let cursor = p.cursor ?? null;
   const { data: camps } = await ctx.sb.from("campaigns").select("id, external_id").eq("workspace_id", ctx.ws);
   const idMap = new Map((camps ?? []).map((c) => [c.external_id, c.id]));
   for (;;) {
-    const page = await api.listEmails({ email_type: "received", starting_after: cursor, min_timestamp_created: since ?? undefined, sort_order: "desc" });
+    const page = await api.listEmails({ email_type: "received", campaign_id: p.campaignExternalId, starting_after: cursor, min_timestamp_created: since ?? undefined, sort_order: "desc" });
     for (const e of page.items ?? []) {
       const r = await storeReply(ctx, e, idMap);
       stats.processed++;
@@ -310,15 +312,15 @@ export const syncReplies: JobHandler = async (ctx) => withRun(ctx, "replies", as
     cursor = page.next_starting_after ?? null;
     if (!cursor || !page.items?.length) break;
     if (Date.now() > ctx.deadline) {
-      await saveCheckpoint(ctx.sb, ctx.ws, "instantly", scope, { cursor, addItems: stats.processed, resourceType: "replies" });
-      return { continue: true, payload: { since, cursor, startedAt, full: p.full }, result: { ...stats } };
+      if (!scoped) await saveCheckpoint(ctx.sb, ctx.ws, "instantly", scope, { cursor, addItems: stats.processed, resourceType: "replies" });
+      return { continue: true, payload: { since, cursor, startedAt, full: p.full, campaignExternalId: p.campaignExternalId }, result: { ...stats } };
     }
   }
   // only now (everything persisted) does the watermark move
-  await saveCheckpoint(ctx.sb, ctx.ws, "instantly", scope, { status: "completed", cursor: null, addItems: stats.processed, successAt: startedAt, resourceType: "replies" });
+  if (!scoped) await saveCheckpoint(ctx.sb, ctx.ws, "instantly", scope, { status: "completed", cursor: null, addItems: stats.processed, successAt: startedAt, resourceType: "replies" });
   if (stats.created) {
     const { count } = await ctx.sb.from("replies").select("id", { count: "exact", head: true }).eq("workspace_id", ctx.ws).gte("created_at", startedAt).in("current_category", ["positive_reply", "interested", "meeting_request", "sample_request", "pricing_request", "referral"]);
-    if (count) await notify(ctx.sb, ctx.ws, "info", `${count} yeni olumlu yanıt`, "Yanıt İstihbaratı sayfasından inceleyin.");
+    if (count) await notify(ctx.sb, ctx.ws, "info", `${count} yeni olumlu yanıt`, "Yanıt Analizi sayfasından inceleyin.");
   }
   return { done: true, result: { ...stats, since } };
 });

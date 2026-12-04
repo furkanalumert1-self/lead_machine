@@ -26,14 +26,14 @@ export default async function CampaignDetail({ params, searchParams }: { params:
 
   return (
     <div>
-      <PageHeader title={c.name} description={<span>Instantly ID <code className="text-xs">{c.external_id}</code> · <StatusBadge status={c.status} /> {c.remote_state === "deleted_remotely" && <Badge tone="red">deleted remotely</Badge>} · Son senkronizasyon: {fmtDate(c.last_synced_at)} <StatusBadge status={c.sync_status} /></span>}
+      <PageHeader title={c.name} description={<span>Instantly ID <code className="text-xs">{c.external_id}</code> · <StatusBadge status={c.status} /> {c.remote_state === "deleted_remotely" && <Badge tone="red">Instantly&apos;de silinmiş</Badge>} · Son senkronizasyon: {fmtDate(c.last_synced_at)} <StatusBadge status={c.sync_status} /></span>}
         actions={<>
-          <form action={syncCampaignLeads}><input type="hidden" name="campaignId" value={c.id} /><Button size="sm" variant="outline">Sync Campaign</Button></form>
-          <Link href={`/campaigns/${id}?tab=insights`}><Button size="sm" variant="outline">Analyze Campaign</Button></Link>
-          <form action={generateAudienceFromCampaign}><input type="hidden" name="campaign_id" value={c.id} /><Button size="sm">Generate New Audience</Button></form>
-          <Link href={`/apollo?mode=campaign&campaigns=${id}${c.product_id ? `&product=${c.product_id}` : ""}`}><Button size="sm" variant="outline">Generate Apollo URL</Button></Link>
-          <a href={`/api/export/campaign?id=${id}`}><Button size="sm" variant="outline">Export Leads</Button></a>
-          <Link href={`/replies?campaign=${id}&positive=1`}><Button size="sm" variant="ghost">View Positive Replies</Button></Link>
+          <form action={syncCampaignLeads}><input type="hidden" name="campaignId" value={c.id} /><Button size="sm" variant="outline" successText="Lead ve yanıt senkronizasyonu kuyruğa alındı">Kampanyayı senkronize et</Button></form>
+          <Link href={`/campaigns/${id}?tab=insights`}><Button size="sm" variant="outline">Kampanyayı analiz et</Button></Link>
+          <form action={generateAudienceFromCampaign}><input type="hidden" name="campaign_id" value={c.id} /><Button size="sm" variant="gradient" successText="Hedef kitle önerisi kuyruğa alındı">Yeni hedef kitle oluştur</Button></form>
+          <Link href={`/apollo?mode=campaign&campaigns=${id}${c.product_id ? `&product=${c.product_id}` : ""}`}><Button size="sm" variant="outline">Apollo URL oluştur</Button></Link>
+          <a href={`/api/export/campaign?id=${id}`}><Button size="sm" variant="outline">Leadleri dışa aktar</Button></a>
+          <Link href={`/replies?campaign=${id}&positive=1`}><Button size="sm" variant="ghost">Olumlu yanıtları gör</Button></Link>
         </>} />
       {c.sync_error && <div className="mb-3"><Notice tone="red">Senkronizasyon hatası: {c.sync_error}</Notice></div>}
       <Tabs base={`/campaigns/${id}`} active={tab} tabs={TABS.map((t) => ({ key: t, label: LABELS[t] }))} />
@@ -66,8 +66,8 @@ function OverviewTab({ c, m, products }: { c: Record<string, any>; m: Record<str
       </div>
       <Card><CardHeader><CardTitle>Kampanya bilgileri</CardTitle></CardHeader><CardContent className="space-y-3 text-sm">
         <div>Oluşturma: {fmtDate(c.created_remote_at)}</div>
-        <div>Başlangıç: {c.started_at ?? "—"}</div>
-        <div>Günlük limit: {ss.daily_limit ?? "—"} · Stop on reply: {String(ss.stop_on_reply ?? "—")}</div>
+        <div>Başlangıç: {fmtDate(c.started_at)}</div>
+        <div>Günlük limit: {ss.daily_limit ?? "—"} · Yanıtta durdur: {ss.stop_on_reply == null ? "—" : ss.stop_on_reply ? "evet" : "hayır"}</div>
         <div>Gönderici hesaplar: {(ss.email_list ?? []).length || "—"}</div>
         <div>Değişkenler: {(c.personalization_variables ?? []).map((v: string) => <Badge key={v} className="mr-1">{`{{${v}}}`}</Badge>)}</div>
         <form action={updateCampaignMeta} className="space-y-2 border-t border-border pt-3">

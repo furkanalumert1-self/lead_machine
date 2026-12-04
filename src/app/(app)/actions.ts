@@ -152,7 +152,10 @@ export async function syncCampaignLeads(f: FormData) {
   const { sb, workspaceId } = await requireSession();
   const id = s(f, "campaignId")!;
   const { data: c } = await sb.from("campaigns").select("external_id").eq("id", id).single();
-  if (c?.external_id) await enqueue(sb, workspaceId, "instantly.sync_leads", { campaignId: id, externalId: c.external_id }, { dedupeKey: `leads:${c.external_id}`, priority: 30 });
+  if (c?.external_id) {
+    await enqueue(sb, workspaceId, "instantly.sync_leads", { campaignId: id, externalId: c.external_id }, { dedupeKey: `leads:${c.external_id}`, priority: 30 });
+    await enqueue(sb, workspaceId, "instantly.sync_replies", { campaignExternalId: c.external_id, trigger: "manual" }, { dedupeKey: `replies:${c.external_id}`, priority: 30 });
+  }
   revalidatePath(`/campaigns/${id}`);
 }
 
